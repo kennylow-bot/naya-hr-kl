@@ -5,7 +5,7 @@ const config = require('../config');
 const { q } = require('../db');
 const { can, canApprove, requirePerm, audit, csrfCheck } = require('../security');
 const { notifyApprovers, notifyUser, inApp } = require('../notify');
-const { todayKL, isISODate, workingDays, balances, splitByYear, fmtDate, csvCell } = require('../utils');
+const { todayKL, isISODate, workingDays, balances, splitByYear, fmtDate, csvCell, klStamp } = require('../utils');
 
 const router = express.Router();
 const flash = (req, type, msg) => { req.session.flash = { type, msg }; };
@@ -52,8 +52,8 @@ router.get('/export.csv', requirePerm('viewAll'), async (req, res) => {
   req.query.scope = 'all';
   const { sql, params } = listQuery(req);
   const rows = await q.all(sql, ...params);
-  const head = ['ID', 'Staff', 'Email', 'Type', 'Start', 'End', 'Half day', 'Days', 'Status', 'Reason', 'Decided by', 'Decision note', 'Applied at'];
-  const body = rows.map((r) => [r.id, r.user_name, r.user_email, r.type_name, r.start_date, r.end_date, r.half_day || '', r.days, r.status, r.reason, r.decider_name || '', r.decision_note, r.created_at].map(csvCell).join(','));
+  const head = ['ID', 'Staff', 'Email', 'Type', 'Start', 'End', 'Half day', 'Days', 'Status', 'Reason', 'Decided by', 'Decision note', 'Applied at (KL)'];
+  const body = rows.map((r) => [r.id, r.user_name, r.user_email, r.type_name, r.start_date, r.end_date, r.half_day || '', r.days, r.status, r.reason, r.decider_name || '', r.decision_note, klStamp(r.created_at)].map(csvCell).join(','));
   await audit(req, 'leave.export', `${rows.length} rows`);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="naya-leaves-${todayKL()}.csv"`);

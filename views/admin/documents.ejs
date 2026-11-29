@@ -31,7 +31,7 @@
       <tr class="click" data-href="/admin/staff/<%= x.id %>#documents">
         <td><div class="person"><span class="avatar sm"><%= x.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase() %></span><div><b><%= x.name %></b><div class="small muted"><%= x.position || ROLES[x.role].label %><%= x.is_active ? '' : ' · deactivated' %></div></div></div></td>
         <td class="small muted nowrap"><%= x.join_date ? u.fmtDate(x.join_date) : '—' %></td>
-        <td><% if (x.forms) { %><span class="pill approved">On file<%= x.forms > 1 ? ' · ' + x.forms : '' %></span> <span class="small faint"><%= u.fmtDate(x.last_upload) %></span><% } else { %><span class="pill pending">Missing</span><% } %></td>
+        <td><% if (x.forms) { %><span class="pill approved">On file<%= x.forms > 1 ? ' · ' + x.forms : '' %></span> <span class="small faint"><%= u.fmtDateKL(x.last_upload) %></span><% } else { %><span class="pill pending">Missing</span><% } %></td>
         <td class="right"><a class="btn sm" href="/admin/staff/<%= x.id %>#documents"><%= x.forms ? 'View' : (can('manage') ? 'Upload' : 'View') %></a></td>
       </tr>
     <% }) %></tbody>

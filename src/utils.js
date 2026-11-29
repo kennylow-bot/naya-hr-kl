@@ -94,6 +94,13 @@ function fmtDateTime(sqlTs) { // stored as UTC 'YYYY-MM-DD HH:MM:SS'
   if (!sqlTs) return '';
   return new Date(sqlTs.replace(' ', 'T') + 'Z').toLocaleString('en-GB', { timeZone: config.timezone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
+function klStamp(sqlTs) { // UTC 'YYYY-MM-DD HH:MM:SS' -> KL 'YYYY-MM-DD HH:MM' (for exports)
+  if (!sqlTs) return '';
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: config.timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(sqlTs.replace(' ', 'T') + 'Z')).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+}
+const fmtDateKL = (sqlTs) => sqlTs ? fmtDate(klStamp(sqlTs)) : '';
 const csvCell = (v) => { let s = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
 
-module.exports = { todayKL, isISODate, addDays, dow, workingDays, serviceYears, entitlement, balances, daysInYear, splitByYear, usageInYear, money, fmtDate, fmtDateTime, csvCell };
+module.exports = { todayKL, isISODate, addDays, dow, workingDays, serviceYears, entitlement, balances, daysInYear, splitByYear, usageInYear, money, fmtDate, fmtDateTime, klStamp, fmtDateKL, csvCell };
