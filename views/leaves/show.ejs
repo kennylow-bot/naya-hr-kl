@@ -13,9 +13,18 @@
       <dt>Dates</dt><dd><%= u.fmtDate(l.start_date) %><%= l.end_date !== l.start_date ? ' – ' + u.fmtDate(l.end_date) : '' %><%= l.half_day ? ` · Half day (${l.half_day})` : '' %></dd>
       <dt>Working days</dt><dd><%= l.days %></dd>
       <dt>Reason</dt><dd><%= l.reason || '—' %></dd>
+      <dt><%= l.requires_doc ? 'Medical certificate' : 'Document' %></dt><dd>
+        <% if (l.doc_name) { %><a href="/leaves/<%= l.id %>/document" target="_blank" rel="noopener" class="doc-link"><%- include('../partials/icon', { n: 'file' }) %> <%= l.doc_name %></a> · <a class="small" href="/leaves/<%= l.id %>/document?download=1">Download</a>
+        <% } else if (l.requires_doc) { %><span class="pill pending">MC missing</span>
+        <% } else { %>—<% } %></dd>
       <% if (l.decided_at) { %><dt>Decision</dt><dd><%= l.status %> by <%= l.decider_name || 'a removed user' %> · <%= u.fmtDateTime(l.decided_at) %><% if (l.decision_note) { %><div class="muted" style="font-weight:400">“<%= l.decision_note %>”</div><% } %></dd><% } %>
     </dl>
     <% if (mine && l.status === 'pending') { %>
+      <form class="form mt doc-upload" method="post" action="/leaves/<%= l.id %>/document" enctype="multipart/form-data" data-confirm="<%= l.doc_name ? 'Replace the attached document with this file?' : 'Attach this document to your request?' %>" data-confirm-ok="<%= l.doc_name ? 'Replace' : 'Attach' %>">
+        <%- include('../partials/csrf') %>
+        <label class="filebox"><%- include('../partials/icon', { n: 'file' }) %><div data-file-label><%= l.doc_name ? 'Replace document' : (l.requires_doc ? 'Upload your medical certificate (MC)' : 'Add a supporting document') %> · PDF, JPG, PNG or WEBP · max 4 MB</div><input type="file" name="document" required accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"></label>
+        <button class="btn sm" type="submit"><%- include('../partials/icon', { n: 'plus' }) %> <%= l.doc_name ? 'Replace document' : 'Attach document' %></button>
+      </form>
       <form class="mt" method="post" action="/leaves/<%= l.id %>/cancel" data-confirm="Cancel this leave request? This cannot be undone." data-confirm-ok="Cancel leave request" data-confirm-tone="danger"><%- include('../partials/csrf') %><button class="btn danger" type="submit"><%- include('../partials/icon', { n: 'x' }) %> Cancel request</button></form>
     <% } %>
   </div>
@@ -28,6 +37,7 @@
     </div>
   </div>
   <div class="grid" style="align-content:start">
+    <% if (l.requires_doc && !l.doc_name && l.status === 'pending' && l.user_id !== user.id) { %><div class="alert warn"><%- include('../partials/icon', { n: 'alert' }) %><span>No medical certificate attached yet. You can ask <%= l.user_name.split(' ')[0] %> to upload it before approving.</span></div><% } %>
     <% if (l.canDecide && l.status === 'pending') { %>
     <div class="card card-pad">
       <h3>Your decision</h3>

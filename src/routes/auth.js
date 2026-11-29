@@ -10,8 +10,10 @@ const router = express.Router();
 // Precomputed hash so unknown emails take the same time as wrong passwords (no user enumeration by timing).
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-x', config.bcryptRounds);
 
+// Per network: 30 *failed* sign-ins per 15 minutes. Successful sign-ins don't count, so a whole office
+// sharing one internet connection can sign in freely; each account also locks after 5 wrong passwords.
 const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false,
+  windowMs: 15 * 60 * 1000, limit: 30, skipSuccessfulRequests: true, standardHeaders: 'draft-7', legacyHeaders: false,
   handler: async (req, res) => res.status(429).render('login', { title: 'Sign in', error: 'Too many sign-in attempts from your network. Please wait 15 minutes and try again.', email: '' }),
 });
 

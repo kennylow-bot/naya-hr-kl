@@ -55,8 +55,9 @@ function randomPassword(len = 12) {
 async function seed() {
   const { q } = require('./db');
   if (!(await q.get('SELECT 1 FROM leave_types LIMIT 1'))) {
+    // Medical & hospitalisation leave need a medical certificate (MC) by default.
     await q.batch(LEAVE_TYPES.map(([n, d, r, c], i) =>
-      ['INSERT OR IGNORE INTO leave_types (name, default_days, rule, color, sort) VALUES (?,?,?,?,?)', n, d, r, c, i]));
+      ['INSERT OR IGNORE INTO leave_types (name, default_days, rule, color, sort, requires_doc) VALUES (?,?,?,?,?,?)', n, d, r, c, i, /medical|hospital/i.test(n) ? 1 : 0]));
   }
   if (!(await q.get('SELECT 1 FROM claim_types LIMIT 1'))) {
     await q.batch(CLAIM_TYPES.map((n, i) => ['INSERT OR IGNORE INTO claim_types (name, sort) VALUES (?,?)', n, i]));

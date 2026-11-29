@@ -44,17 +44,46 @@ async function entitlement(user, type, year) {
   return type.default_days;
 }
 
+// Working days of a leave that fall inside one calendar year (leave can cross New Year).
+async function daysInYear(leave, year) {
+  const y0 = `${year}-01-01`; const y1 = `${year}-12-31`;
+  if (leave.end_date < y0 || leave.start_date > y1) return 0;
+  if (leave.start_date >= y0 && leave.end_date <= y1) return leave.days; // fully inside: use the stored figure
+  return workingDays(leave.start_date < y0 ? y0 : leave.start_date, leave.end_date > y1 ? y1 : leave.end_date, false);
+}
+// Split a requested date range into working days per year: { 2027: 2, 2028: 2 }
+async function splitByYear(start, end, halfDay) {
+  const out = {};
+  for (let y = Number(start.slice(0, 4)); y <= Number(end.slice(0, 4)); y++) {
+    const s = start > `${y}-01-01` ? start : `${y}-01-01`;
+    const e = end < `${y}-12-31` ? end : `${y}-12-31`;
+    const d = await workingDays(s, e, halfDay && start === end);
+    if (d) out[y] = d;
+  }
+  return out;
+}
+// Used / pending days per user and leave type within a year, counting only the days inside that year.
+async function usageInYear(year, userId) {
+  const rows = await q.all(`SELECT user_id, leave_type_id, status, start_date, end_date, days FROM leaves
+    WHERE status IN ('approved','pending') AND start_date <= ? AND end_date >= ?${userId ? ' AND user_id = ?' : ''}`,
+  `${year}-12-31`, `${year}-01-01`, ...(userId ? [userId] : []));
+  const map = {};
+  for (const r of rows) {
+    const k = `${r.user_id}:${r.leave_type_id}`;
+    map[k] = map[k] || { approved: 0, pending: 0 };
+    map[k][r.status] += await daysInYear(r, year);
+  }
+  return map;
+}
+
 async function balances(user, year) {
   const types = await q.all('SELECT * FROM leave_types WHERE active = 1 ORDER BY sort, id');
-  const sums = await q.all(`SELECT leave_type_id, status, COALESCE(SUM(days),0) s FROM leaves
-    WHERE user_id=? AND status IN ('approved','pending') AND substr(start_date,1,4)=? GROUP BY leave_type_id, status`, user.id, String(year));
-  const sum = (t, st) => { const r = sums.find((x) => x.leave_type_id === t && x.status === st); return r ? r.s : 0; };
+  const usage = await usageInYear(year, user.id);
   const out = [];
   for (const t of types) {
-    const used = sum(t.id, 'approved');
-    const pending = sum(t.id, 'pending');
+    const u = usage[`${user.id}:${t.id}`] || { approved: 0, pending: 0 };
     const ent = await entitlement(user, t, year);
-    out.push({ type: t, entitled: ent, used, pending, remaining: ent == null ? null : ent - used - pending });
+    out.push({ type: t, entitled: ent, used: u.approved, pending: u.pending, remaining: ent == null ? null : ent - u.approved - u.pending });
   }
   return out;
 }
@@ -67,4 +96,4 @@ function fmtDateTime(sqlTs) { // stored as UTC 'YYYY-MM-DD HH:MM:SS'
 }
 const csvCell = (v) => { let s = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
 
-module.exports = { todayKL, isISODate, addDays, dow, workingDays, serviceYears, entitlement, balances, money, fmtDate, fmtDateTime, csvCell };
+module.exports = { todayKL, isISODate, addDays, dow, workingDays, serviceYears, entitlement, balances, daysInYear, splitByYear, usageInYear, money, fmtDate, fmtDateTime, csvCell };

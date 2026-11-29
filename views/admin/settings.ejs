@@ -5,14 +5,15 @@
     <div class="card"><div class="card-head"><h2>Leave types</h2></div>
       <form method="post" action="/admin/settings/leave-types" data-confirm="Save leave type settings?" data-confirm-ok="Save"><%- include('../partials/csrf') %>
         <div class="table-wrap"><table class="tbl">
-          <thead><tr><th>Type</th><th>Default days / year</th><th>Colour</th><th>Active</th></tr></thead>
+          <thead><tr><th>Type</th><th>Default days / year</th><th>Needs MC / document</th><th>Colour</th><th>Active</th></tr></thead>
           <tbody><% leaveTypes.forEach(function(t){ %>
             <tr><td><b><%= t.name %></b><% if (t.rule) { %><div class="small faint">Auto-scales by service: <%= t.rule === 'annual' ? '<2 yrs → default · 2–5 yrs → 12 · 5+ yrs → 16' : '<2 yrs → default · 2–5 yrs → 18 · 5+ yrs → 22' %></div><% } %></td>
               <td><input class="input" style="height:36px;width:110px" name="days_<%= t.id %>" value="<%= t.default_days === null ? '' : t.default_days %>" placeholder="No limit" <%= can('manage') ? '' : 'disabled' %>></td>
+              <td><input type="checkbox" name="doc_<%= t.id %>" value="1" <%= t.requires_doc ? 'checked' : '' %> <%= can('manage') ? '' : 'disabled' %> aria-label="<%= t.name %> needs a supporting document"></td>
               <td><input type="color" name="color_<%= t.id %>" value="<%= t.color %>" <%= can('manage') ? '' : 'disabled' %> aria-label="Colour for <%= t.name %>"></td>
               <td><input type="checkbox" name="active_<%= t.id %>" value="1" <%= t.active ? 'checked' : '' %> <%= can('manage') ? '' : 'disabled' %> aria-label="<%= t.name %> active"></td></tr>
           <% }) %>
-          <% if (can('manage')) { %><tr><td><input class="input" style="height:36px" name="new_name" placeholder="+ New leave type" maxlength="60"></td><td><input class="input" style="height:36px;width:110px" name="new_days" placeholder="Days"></td><td><input type="color" name="new_color" value="#0866d7" aria-label="New type colour"></td><td></td></tr><% } %>
+          <% if (can('manage')) { %><tr><td><input class="input" style="height:36px" name="new_name" placeholder="+ New leave type" maxlength="60"></td><td><input class="input" style="height:36px;width:110px" name="new_days" placeholder="Days"></td><td></td><td><input type="color" name="new_color" value="#0866d7" aria-label="New type colour"></td><td></td></tr><% } %>
           </tbody></table></div>
         <% if (can('manage')) { %><div class="card-pad" style="padding-top:12px"><button class="btn primary sm" type="submit">Save leave types</button></div><% } %>
       </form></div>

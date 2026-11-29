@@ -161,11 +161,42 @@
       if (!s.value || !e.value) { out.textContent = '–'; return; }
       out.innerHTML = '<span class="spinner-inline" aria-label="Calculating"></span>';
       fetch(`/leaves/days?start=${encodeURIComponent(s.value)}&end=${encodeURIComponent(e.value)}&half=${encodeURIComponent(half())}`, { credentials: 'same-origin' })
-        .then((r) => r.json()).then((d) => { out.textContent = d.days; }).catch(() => { out.textContent = '?'; });
+        .then((r) => r.json()).then((d) => { out.textContent = d.days; summary(d.days); }).catch(() => { out.textContent = '?'; });
     };
+    // The confirmation pop-up repeats exactly what will be submitted.
+    const fmt = (v) => new Date(v + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const typeSel = $('#leave_type_id');
+    function summary(days) {
+      const t = typeSel.selectedIndex > 0 ? typeSel.options[typeSel.selectedIndex].text : 'leave';
+      const when = s.value === e.value ? fmt(s.value) + (half() ? ` (${half()} half day)` : '') : `${fmt(s.value)} – ${fmt(e.value)}`;
+      lf.dataset.confirm = `${t}: ${when}, ${days} working day${days === 1 ? '' : 's'}. Submit this request for approval?`;
+    }
+    // Medical certificate: required (and highlighted) for leave types that need one.
+    const docInput = $('#leave-doc'); const docLabel = $('[data-doc-label]'); const docHint = $('[data-doc-hint]');
+    const syncDoc = () => {
+      const opt = typeSel.options[typeSel.selectedIndex];
+      const need = !!(opt && opt.dataset.doc === '1');
+      if (docInput) docInput.required = need;
+      if (docLabel) docLabel.innerHTML = need ? 'Medical certificate (MC) <span class="req">*</span>' : 'Supporting document <span class="faint">(optional)</span>';
+      if (docHint) docHint.hidden = !need;
+    };
+    syncDoc();
+    typeSel.addEventListener('change', () => { syncDoc(); if (s.value && e.value) update(); });
     [s, e].forEach((i) => i.addEventListener('change', update));
     $$('input[name="half_day"]', lf).forEach((i) => i.addEventListener('change', update));
     update();
+  }
+
+  // Claim form: confirmation pop-up repeats the amount and category
+  const cf = $('form[action="/claims"]');
+  if (cf) {
+    const amt = $('#amount', cf); const typ = $('#claim_type_id', cf);
+    const sync = () => {
+      const t = typ.selectedIndex > 0 ? typ.options[typ.selectedIndex].text : 'expense';
+      const n = Number(String(amt.value).replace(/[,\s]/g, ''));
+      cf.dataset.confirm = n > 0 ? `Submit a ${t} claim for RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} for approval?` : 'Submit this claim for approval?';
+    };
+    amt.addEventListener('input', sync); typ.addEventListener('change', sync); sync();
   }
 
   // File input label

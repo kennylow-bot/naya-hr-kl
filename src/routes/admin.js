@@ -6,7 +6,7 @@ const { q } = require('../db');
 const { requirePerm, audit } = require('../security');
 const { randomPassword } = require('../seed');
 const { sendEmail, inApp, smtpOn } = require('../notify');
-const { todayKL, isISODate, balances, entitlement, serviceYears } = require('../utils');
+const { todayKL, isISODate, balances, entitlement, serviceYears, usageInYear } = require('../utils');
 
 const router = express.Router();
 const flash = (req, type, msg) => { req.session.flash = { type, msg }; };
@@ -141,6 +141,7 @@ router.post('/staff/:id/delete', manage, loadStaff, notOwner, async (req, res) =
     // Explicit deletes: hosted databases don't keep foreign-key cascades switched on between requests.
     ['DELETE FROM receipts WHERE claim_id IN (SELECT id FROM claims WHERE user_id=?)', req.staff.id],
     ['DELETE FROM claims WHERE user_id=?', req.staff.id],
+    ['DELETE FROM leave_attachments WHERE leave_id IN (SELECT id FROM leaves WHERE user_id=?)', req.staff.id],
     ['DELETE FROM leaves WHERE user_id=?', req.staff.id],
     ['DELETE FROM leave_entitlements WHERE user_id=?', req.staff.id],
     ['DELETE FROM staff_documents WHERE user_id=?', req.staff.id],
@@ -184,7 +185,7 @@ router.get('/entitlements', view, async (req, res) => {
   const types = await entTypes();
   const staff = await q.all("SELECT * FROM users WHERE is_active=1 ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'super_admin' THEN 1 ELSE 2 END, name");
   const overrides = await q.all('SELECT * FROM leave_entitlements WHERE year=?', year);
-  const used = await q.all(`SELECT user_id, leave_type_id, COALESCE(SUM(days),0) s FROM leaves WHERE status IN ('approved','pending') AND substr(start_date,1,4)=? GROUP BY user_id, leave_type_id`, String(year));
+  const usage = await usageInYear(year);
   const rows = [];
   for (const u of staff) {
     const cells = [];
@@ -192,7 +193,8 @@ router.get('/entitlements', view, async (req, res) => {
       const ov = overrides.find((o) => o.user_id === u.id && o.leave_type_id === t.id);
       // automatic value = what applies with no override
       const auto = await entitlement({ ...u, id: -1 }, t, year);
-      const taken = (used.find((x) => x.user_id === u.id && x.leave_type_id === t.id) || { s: 0 }).s;
+      const uu = usage[`${u.id}:${t.id}`] || { approved: 0, pending: 0 };
+      const taken = uu.approved + uu.pending;
       cells.push({ t, auto, override: ov ? ov.days : null, effective: ov ? ov.days : auto, taken });
     }
     rows.push({ u, service: serviceYears(u.join_date, year), cells });
@@ -272,7 +274,7 @@ router.post('/settings/leave-types', manage, async (req, res) => {
   const stmts = ids.map((id) => {
     const days = String(req.body[`days_${id}`] ?? '').trim();
     const color = /^#[0-9a-fA-F]{6}$/.test(req.body[`color_${id}`] || '') ? req.body[`color_${id}`] : null;
-    return ['UPDATE leave_types SET default_days=?, active=?, color=COALESCE(?, color) WHERE id=?', days === '' ? null : Math.max(0, Number(days) || 0), req.body[`active_${id}`] ? 1 : 0, color, id];
+    return ['UPDATE leave_types SET default_days=?, active=?, requires_doc=?, color=COALESCE(?, color) WHERE id=?', days === '' ? null : Math.max(0, Number(days) || 0), req.body[`active_${id}`] ? 1 : 0, req.body[`doc_${id}`] ? 1 : 0, color, id];
   });
   const nn = clean(req.body.new_name, 60);
   if (nn) stmts.push(['INSERT OR IGNORE INTO leave_types (name, default_days, color, sort) VALUES (?,?,?,99)', nn, req.body.new_days === '' ? null : Number(req.body.new_days) || 0, /^#[0-9a-fA-F]{6}$/.test(req.body.new_color || '') ? req.body.new_color : '#0866D7']);

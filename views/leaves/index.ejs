@@ -43,7 +43,7 @@
     <tbody><% leaves.forEach(function(l){ %>
       <tr class="click <%= l.status === 'pending' ? 'row-pending' : '' %>" data-href="/leaves/<%= l.id %>">
         <% if (scope !== 'mine') { %><td><div class="person"><span class="avatar sm"><%= l.user_name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase() %></span><%= l.user_name %></div></td><% } %>
-        <td><span class="tag"><i style="background:<%= l.color %>"></i><%= l.type_name %></span></td>
+        <td><span class="tag"><i style="background:<%= l.color %>"></i><%= l.type_name %></span><% if (l.doc_name) { %> <span class="clip" title="Document attached"><%- include('../partials/icon', { n: 'file' }) %></span><% } else if (l.requires_doc && l.status !== 'cancelled') { %> <span class="mc-missing">MC missing</span><% } %></td>
         <td class="nowrap"><a href="/leaves/<%= l.id %>"><%= range(l.start_date, l.end_date) %></a><%= l.half_day ? ` (${l.half_day})` : '' %></td>
         <td class="right"><%= l.days %></td>
         <td><%- include('../partials/status', { s: l.status }) %></td>

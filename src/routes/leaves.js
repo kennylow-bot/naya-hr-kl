@@ -1,14 +1,28 @@
 'use strict';
 const express = require('express');
+const multer = require('multer');
+const config = require('../config');
 const { q } = require('../db');
-const { can, canApprove, requirePerm, audit } = require('../security');
+const { can, canApprove, requirePerm, audit, csrfCheck } = require('../security');
 const { notifyApprovers, notifyUser, inApp } = require('../notify');
-const { todayKL, isISODate, workingDays, balances, fmtDate, csvCell } = require('../utils');
+const { todayKL, isISODate, workingDays, balances, splitByYear, fmtDate, csvCell } = require('../utils');
 
 const router = express.Router();
 const flash = (req, type, msg) => { req.session.flash = { type, msg }; };
 
-const BASE = `SELECT l.*, u.name user_name, u.email user_email, t.name type_name, t.color, d.name decider_name, ap.name approver_name
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.maxUploadMb * 1024 * 1024, files: 1, fields: 20 } });
+// Supporting documents (e.g. MC): identified from the file's bytes, never the browser's label.
+function sniffDoc(buf) {
+  if (!buf || buf.length < 12) return null;
+  if (buf.subarray(0, 4).toString() === '%PDF') return { mime: 'application/pdf', ext: 'pdf' };
+  if (buf[0] === 0x89 && buf.subarray(1, 4).toString() === 'PNG') return { mime: 'image/png', ext: 'png' };
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { mime: 'image/jpeg', ext: 'jpg' };
+  if (buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP') return { mime: 'image/webp', ext: 'webp' };
+  return null;
+}
+const docName = (n, ext) => `${(String(n || 'document').replace(/\.[^.]+$/, '').replace(/[^\w.\- ]+/g, '_').trim().slice(0, 100) || 'document')}.${ext}`;
+
+const BASE = `SELECT l.*, (SELECT filename FROM leave_attachments a WHERE a.leave_id = l.id) doc_name, t.requires_doc, u.name user_name, u.email user_email, t.name type_name, t.color, d.name decider_name, ap.name approver_name
   FROM leaves l JOIN users u ON u.id=l.user_id JOIN leave_types t ON t.id=l.leave_type_id LEFT JOIN users d ON d.id=l.decided_by
   LEFT JOIN users ap ON ap.id = u.leave_approver_id AND ap.is_active = 1 AND ap.id != u.id`;
 
@@ -21,7 +35,7 @@ function listQuery(req) {
   else if (scope === 'team') { where.push('l.user_id IN (SELECT id FROM users WHERE leave_approver_id = ?) AND l.user_id != ?'); params.push(req.user.id, req.user.id); }
   if (scope !== 'mine' && req.query.user && /^\d+$/.test(req.query.user)) { where.push('l.user_id = ?'); params.push(Number(req.query.user)); }
   if (['pending', 'approved', 'rejected', 'cancelled'].includes(req.query.status)) { where.push('l.status = ?'); params.push(req.query.status); }
-  if (/^\d{4}$/.test(req.query.year || '')) { where.push('substr(l.start_date,1,4) = ?'); params.push(req.query.year); }
+  if (/^\d{4}$/.test(req.query.year || '')) { where.push('l.start_date <= ? AND l.end_date >= ?'); params.push(`${req.query.year}-12-31`, `${req.query.year}-01-01`); }
   return { all, scope, sql: `${BASE} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY (l.status='pending') DESC, l.start_date DESC LIMIT 500`, params };
 }
 
@@ -56,7 +70,7 @@ router.get('/new', async (req, res) => {
   res.render('leaves/new', { title: 'Apply for leave', types: await q.all('SELECT * FROM leave_types WHERE active=1 ORDER BY sort, id'), errors: [], form: {}, balances: await balances(req.user, Number(todayKL().slice(0, 4))) });
 });
 
-router.post('/', async (req, res) => {
+router.post('/', upload.single('document'), csrfCheck, async (req, res) => {
   const u = req.user;
   const form = {
     leave_type_id: Number(req.body.leave_type_id), start_date: String(req.body.start_date || ''), end_date: String(req.body.end_date || req.body.start_date || ''),
@@ -70,14 +84,25 @@ router.post('/', async (req, res) => {
   else if ((Date.parse(form.end_date) - Date.parse(form.start_date)) / 864e5 > 120) errors.push('A single request can cover at most 120 calendar days.');
   if (form.reason.length < 3) errors.push('Please give a reason for your leave.');
   if (form.half_day && form.start_date !== form.end_date) errors.push('Half-day leave must start and end on the same day.');
+  let doc = null;
+  if (req.file && req.file.size) {
+    doc = sniffDoc(req.file.buffer);
+    if (!doc) errors.push('The supporting document must be a PDF, JPG, PNG or WEBP file.');
+  } else if (type && type.requires_doc) {
+    errors.push(`Please attach your medical certificate (MC) or supporting document for ${type.name}.`);
+  }
   let days = 0;
   if (!errors.length) {
     days = await workingDays(form.start_date, form.end_date, !!form.half_day);
     if (days <= 0) errors.push('The selected dates are all weekends or public holidays — no leave needed.');
     const clash = await q.get(`SELECT id FROM leaves WHERE user_id=? AND status IN ('pending','approved') AND start_date <= ? AND end_date >= ?`, u.id, form.end_date, form.start_date);
     if (clash) errors.push('You already have a leave request overlapping these dates.');
-    const bal = (await balances(u, Number(form.start_date.slice(0, 4)))).find((b) => b.type.id === type.id);
-    if (bal && bal.remaining !== null && days > bal.remaining) errors.push(`Not enough ${type.name} balance: requesting ${days} day(s), ${bal.remaining} remaining (incl. pending).`);
+    // Check the balance of each year the leave touches (leave can cross New Year).
+    const perYear = await splitByYear(form.start_date, form.end_date, !!form.half_day);
+    for (const [y, d] of Object.entries(perYear)) {
+      const bal = (await balances(u, Number(y))).find((b) => b.type.id === type.id);
+      if (bal && bal.remaining !== null && d > bal.remaining) errors.push(`Not enough ${type.name} balance for ${y}: requesting ${d} day(s), ${bal.remaining} remaining (incl. pending).`);
+    }
   }
   if (errors.length) {
     return res.status(400).render('leaves/new', { title: 'Apply for leave', types: await q.all('SELECT * FROM leave_types WHERE active=1 ORDER BY sort, id'), errors, form, balances: await balances(u, Number(todayKL().slice(0, 4))) });
@@ -85,13 +110,14 @@ router.post('/', async (req, res) => {
   const r = await q.run('INSERT INTO leaves (user_id, leave_type_id, start_date, end_date, half_day, days, reason) VALUES (?,?,?,?,?,?,?)',
     u.id, type.id, form.start_date, form.end_date, form.half_day, days, form.reason);
   const id = Number(r.lastInsertRowid);
+  if (doc) await q.run('INSERT INTO leave_attachments (leave_id, filename, mime, size, data) VALUES (?,?,?,?,?)', id, docName(req.file.originalname, doc.ext), doc.mime, req.file.size, req.file.buffer);
   await audit(req, 'leave.create', `#${id} ${type.name} ${form.start_date}..${form.end_date} (${days}d)`);
   const when = form.start_date === form.end_date ? fmtDate(form.start_date) + (form.half_day ? ` (${form.half_day})` : '') : `${fmtDate(form.start_date)} – ${fmtDate(form.end_date)}`;
   await notifyApprovers({
     applicantId: u.id, kind: 'leave',
     title: `${u.name} applied for ${type.name}`, body: `${when} · ${days} day(s)`, link: `/leaves/${id}`,
     subject: `[Naya HR] Leave request from ${u.name}`,
-    email: { heading: 'New leave request', intro: `${u.name} has applied for leave and is waiting for your approval.`, rows: [['Staff', u.name], ['Type', type.name], ['Dates', when], ['Working days', String(days)], ['Reason', form.reason || '—']] },
+    email: { heading: 'New leave request', intro: `${u.name} has applied for leave and is waiting for your approval.`, rows: [['Staff', u.name], ['Type', type.name], ['Dates', when], ['Working days', String(days)], ['Reason', form.reason || '—'], ['Document', doc ? 'Attached (open in Naya HR)' : '—']] },
   });
   flash(req, 'success', 'Leave request submitted. You will be notified once it is reviewed.');
   res.redirect(`/leaves/${id}`);
@@ -107,6 +133,32 @@ async function loadLeave(req, res, next) {
 }
 
 router.get('/:id', loadLeave, async (req, res) => res.render('leaves/show', { title: 'Leave request', l: req.leave }));
+
+// View / download the supporting document (same people who can open the request).
+router.get('/:id/document', loadLeave, async (req, res, next) => {
+  const a = await q.get('SELECT filename, mime, data FROM leave_attachments WHERE leave_id = ?', req.leave.id);
+  if (!a) return next();
+  res.setHeader('Content-Type', a.mime);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+  res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${a.filename.replace(/["\r\n]/g, '')}"`);
+  res.send(Buffer.from(a.data));
+});
+
+// Applicant adds or replaces the document while the request is still pending (e.g. MC received later).
+router.post('/:id/document', loadLeave, upload.single('document'), csrfCheck, async (req, res) => {
+  const l = req.leave;
+  if (l.user_id !== req.user.id || l.status !== 'pending') { flash(req, 'error', 'You can only add a document to your own pending request.'); return res.redirect(`/leaves/${l.id}`); }
+  const doc = req.file && req.file.size ? sniffDoc(req.file.buffer) : null;
+  if (!doc) { flash(req, 'error', 'Please choose a PDF, JPG, PNG or WEBP file.'); return res.redirect(`/leaves/${l.id}`); }
+  await q.run(`INSERT INTO leave_attachments (leave_id, filename, mime, size, data) VALUES (?,?,?,?,?)
+    ON CONFLICT(leave_id) DO UPDATE SET filename=excluded.filename, mime=excluded.mime, size=excluded.size, data=excluded.data, uploaded_at=datetime('now')`,
+  l.id, docName(req.file.originalname, doc.ext), doc.mime, req.file.size, req.file.buffer);
+  await audit(req, 'leave.document', `#${l.id}`);
+  flash(req, 'success', 'Document saved. Your approver can now see it.');
+  res.redirect(`/leaves/${l.id}`);
+});
 
 router.post('/:id/cancel', loadLeave, async (req, res) => {
   const l = req.leave;
@@ -159,7 +211,7 @@ router.post('/:id/revoke', requirePerm('manage'), loadLeave, async (req, res) =>
 });
 
 router.post('/:id/delete', requirePerm('manage'), loadLeave, async (req, res) => {
-  await q.run('DELETE FROM leaves WHERE id=?', req.leave.id);
+  await q.batch([['DELETE FROM leave_attachments WHERE leave_id=?', req.leave.id], ['DELETE FROM leaves WHERE id=?', req.leave.id]]);
   await audit(req, 'leave.delete', `#${req.leave.id} of ${req.leave.user_email}`);
   flash(req, 'success', 'Leave record deleted.');
   res.redirect('/leaves');

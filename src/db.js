@@ -157,6 +157,14 @@ CREATE TABLE IF NOT EXISTS staff_documents (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_staffdocs_user ON staff_documents(user_id);
+CREATE TABLE IF NOT EXISTS leave_attachments (
+  leave_id INTEGER PRIMARY KEY REFERENCES leaves(id) ON DELETE CASCADE,
+  filename TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  data BLOB NOT NULL,
+  uploaded_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE IF NOT EXISTS app_settings (
   key TEXT PRIMARY KEY,
   value TEXT
@@ -214,6 +222,12 @@ function init() {
       };
       await addColumn('users', 'leave_approver_id', 'INTEGER');
       await addColumn('users', 'claim_approver_id', 'INTEGER');
+      // Leave types that need a supporting document (e.g. medical certificate). Medical & hospitalisation on by default.
+      const ltCols = (await q.all("SELECT name FROM pragma_table_info('leave_types')")).map((r) => r.name);
+      if (!ltCols.includes('requires_doc')) {
+        await addColumn('leave_types', 'requires_doc', 'INTEGER NOT NULL DEFAULT 0');
+        await client.execute("UPDATE leave_types SET requires_doc = 1 WHERE name LIKE '%medical%' OR name LIKE '%hospital%' OR name LIKE '%sick%'");
+      }
       await require('./seed').seed();
       await require('./seed').applyOwnerReset();
     })().catch((e) => { ready = null; throw e; });
