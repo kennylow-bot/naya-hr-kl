@@ -1,0 +1,62 @@
+<%- include('../partials/head') %>
+<% const mine = c.user_id === user.id; const isImg = c.receipt_mime && c.receipt_mime.startsWith('image/'); %>
+<div class="page-head">
+  <div><a href="/claims" class="small">← Back to claims</a><h1 style="margin-top:6px"><%= u.money(c.amount_cents) %></h1><p><%= c.type_name %> · <%= mine ? 'Your claim' : c.user_name %> · #<%= c.id %></p></div>
+  <%- include('../partials/status', { s: c.status }) %>
+</div>
+<div class="grid g-main">
+  <div class="grid" style="align-content:start">
+    <div class="card card-pad">
+      <dl class="dl">
+        <dt>Staff</dt><dd><%= c.user_name %> <span class="faint small"><%= c.user_email %></span></dd>
+        <dt>Type</dt><dd><%= c.type_name %></dd>
+        <dt>Expense date</dt><dd><%= u.fmtDate(c.expense_date) %></dd>
+        <dt>Amount</dt><dd><%= u.money(c.amount_cents) %></dd>
+        <dt>Description</dt><dd style="white-space:pre-wrap"><%= c.description %></dd>
+        <% if (c.decided_at) { %><dt>Decision</dt><dd><%= c.status === 'paid' ? 'approved' : c.status %> by <%= c.decider_name || 'a removed user' %> · <%= u.fmtDateTime(c.decided_at) %><% if (c.decision_note) { %><div class="muted" style="font-weight:400">“<%= c.decision_note %>”</div><% } %></dd><% } %>
+        <% if (c.paid_at) { %><dt>Paid</dt><dd><%= u.fmtDateTime(c.paid_at) %></dd><% } %>
+      </dl>
+      <% if (mine && c.status === 'pending') { %>
+        <form class="mt" method="post" action="/claims/<%= c.id %>/cancel" data-confirm="Cancel this claim? This cannot be undone." data-confirm-ok="Cancel claim" data-confirm-tone="danger"><%- include('../partials/csrf') %><button class="btn danger" type="submit"><%- include('../partials/icon', { n: 'x' }) %> Cancel claim</button></form>
+      <% } %>
+    </div>
+    <div class="card card-pad">
+      <h3>Timeline</h3>
+      <ul class="timeline mt">
+        <li><b>Submitted</b><div class="small muted"><%= u.fmtDateTime(c.created_at) %></div></li>
+        <% if (c.decided_at) { %><li><b style="text-transform:capitalize"><%= c.status === 'paid' ? 'approved' : c.status %></b><div class="small muted"><%= u.fmtDateTime(c.decided_at) %></div></li><% } %>
+        <% if (c.paid_at) { %><li><b>Paid</b><div class="small muted"><%= u.fmtDateTime(c.paid_at) %></div></li><% } %>
+      </ul>
+    </div>
+  </div>
+  <div class="grid" style="align-content:start">
+    <% if (c.receipt_file) { %>
+    <div class="card">
+      <div class="card-head"><h3>Receipt</h3><div class="actions"><a class="btn sm" href="/claims/<%= c.id %>/receipt" target="_blank" rel="noopener">Open</a><a class="btn sm" href="/claims/<%= c.id %>/receipt?download=1"><%- include('../partials/icon', { n: 'download' }) %> Download</a></div></div>
+      <div class="card-pad"><% if (isImg) { %><img class="receipt-thumb receipt-side" src="/claims/<%= c.id %>/receipt" alt="Receipt for claim #<%= c.id %>"><% } else { %><div class="empty"><%- include('../partials/icon', { n: 'file' }) %><%= c.receipt_name %></div><% } %></div>
+    </div>
+    <% } %>
+    <% if (c.canDecide && c.status === 'pending') { %>
+    <div class="card card-pad">
+      <h3>Your decision</h3>
+      <form method="post" class="form mt" action="/claims/<%= c.id %>/approve">
+        <%- include('../partials/csrf') %>
+        <div class="field"><label for="note">Note to <%= c.user_name.split(' ')[0] %> <span class="faint">(required to reject)</span></label><textarea class="input" id="note" name="note" maxlength="500"></textarea></div>
+        <div class="actions"><button class="btn success" type="submit" data-confirm="Approve this claim for <%= c.user_name %>? They will be notified by email and in the app." data-confirm-ok="Approve" data-confirm-tone="success"><%- include('../partials/icon', { n: 'check' }) %> Approve</button>
+          <button class="btn danger" type="submit" formaction="/claims/<%= c.id %>/reject" data-require="note" data-require-msg="Please write a reason in the note box before rejecting." data-confirm="Reject this claim for <%= c.user_name %>? They will be notified with your note." data-confirm-ok="Reject" data-confirm-tone="danger"><%- include('../partials/icon', { n: 'x' }) %> Reject</button></div>
+      </form>
+    </div>
+    <% } else if (c.status === 'pending') { %>
+      <div class="alert info"><%- include('../partials/icon', { n: 'info' }) %><span>Waiting for <%= c.approver_name ? c.approver_name + ' or ' : '' %>the system owner to review<%= c.user_id === user.id ? '. You’ll be notified when it’s decided.' : '. You have view-only access to this request.' %></span></div>
+    <% } %>
+    <% if (can('manage') && c.status === 'approved') { %>
+    <div class="card card-pad"><h3>Reimbursement</h3><p class="muted small">Mark as paid once the money has been transferred. <%= c.user_name.split(' ')[0] %> will be notified.</p>
+      <form method="post" action="/claims/<%= c.id %>/paid" data-confirm="Mark this claim of <%= u.money(c.amount_cents) %> as paid? <%= c.user_name %> will be notified." data-confirm-ok="Mark as paid" data-confirm-tone="success"><%- include('../partials/csrf') %><button class="btn primary" type="submit"><%- include('../partials/icon', { n: 'wallet' }) %> Mark as paid</button></form></div>
+    <% } %>
+    <% if (can('manage')) { %>
+    <div class="card card-pad danger-zone"><h3>Owner actions</h3>
+      <form class="mt" method="post" action="/claims/<%= c.id %>/delete" data-confirm="Permanently delete this claim and its receipt? This cannot be undone." data-confirm-ok="Delete" data-confirm-tone="danger"><%- include('../partials/csrf') %><button class="btn danger sm" type="submit"><%- include('../partials/icon', { n: 'trash' }) %> Delete claim</button></form></div>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/foot') %>

@@ -1,0 +1,17 @@
+<%- include('../partials/head') %>
+<div class="page-head"><div><h1>Announcements</h1><p>News and updates from Naya management.</p></div>
+  <% if (can('manage')) { %><a class="btn primary" href="/announcements/new"><%- include('../partials/icon', { n: 'megaphone' }) %> New announcement</a><% } %></div>
+<% if (!items.length) { %><div class="card"><div class="empty"><%- include('../partials/icon', { n: 'megaphone' }) %>No announcements yet.</div></div><% } else { %>
+<div class="grid">
+  <% items.forEach(function(a){ %>
+  <a class="card ann-card" href="/announcements/<%= a.id %>">
+    <% if (a.has_image) { %><img class="ann-thumb" src="/announcements/<%= a.id %>/image" alt=""><% } %>
+    <div class="ann-body">
+      <div class="small muted"><%= u.fmtDateTime(a.created_at) %> · <%= a.author_name || 'Naya HR' %><% if (can('viewAll')) { %> · <span class="role"><%= a.audience === 'all' ? 'All users' : 'To ' + (a.target_name || 'removed user') %></span><% } %><% if (a.audience === 'user' && !can('viewAll')) { %> · <span class="role">Just for you</span><% } %></div>
+      <h2 style="margin-top:6px"><%= a.title %></h2>
+      <p class="muted" style="margin:6px 0 0"><%= a.body.length > 220 ? a.body.slice(0, 220) + '…' : a.body %></p>
+    </div>
+  </a>
+  <% }) %>
+</div><% } %>
+<%- include('../partials/foot') %>

@@ -1,0 +1,39 @@
+<%- include('partials/html-head') %>
+<body>
+<div class="auth">
+  <section class="auth-art" aria-hidden="true">
+    <img class="logo" src="/img/naya-logo-white.png" alt="">
+    <img class="wave" src="/img/wave-big.svg" alt="">
+    <img class="star" src="/img/star.svg" alt="">
+    <div class="copy">
+      <h2>Everything your team needs, in one calm place.</h2>
+      <p>Apply for leave, submit claims and see who's away — all in Naya HR.</p>
+    </div>
+  </section>
+  <section class="auth-form">
+    <div class="box">
+      <h1>Welcome back</h1>
+      <p class="sub">Sign in with your Naya company email.</p>
+      <% if (error) { %><div class="alert error" role="alert"><%- include('partials/icon', { n: 'alert' }) %><span><%= error %></span></div><% } %>
+      <form method="post" action="/login" class="form" autocomplete="on">
+        <%- include('partials/csrf') %>
+        <div class="field">
+          <label for="email">Company email</label>
+          <input class="input" type="email" id="email" name="email" value="<%= email %>" placeholder="you@naya.asia" required autofocus autocomplete="username" maxlength="254">
+        </div>
+        <div class="field">
+          <label for="pw">Password</label>
+          <div class="input-group">
+            <input class="input" type="password" id="pw" name="password" required autocomplete="current-password" maxlength="128">
+            <button type="button" class="pw-toggle" data-pw-toggle="pw">SHOW</button>
+          </div>
+        </div>
+        <button class="btn primary block" type="submit">Sign in</button>
+        <p class="small faint">Forgot your password? Ask the system owner to reset it — you'll receive a new temporary password.</p>
+      </form>
+    </div>
+  </section>
+</div>
+<script src="/js/app.js"></script>
+</body>
+</html>

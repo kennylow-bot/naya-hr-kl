@@ -1,0 +1,42 @@
+<%- include('../partials/head') %>
+<div class="fit-page">
+<div class="page-head"><div><h1>Forms &amp; documents</h1><p>Download the blank job application form, and keep each staff member’s signed copy on file.</p></div></div>
+
+<div class="grid g-2">
+  <% [['pdf', pdf, 'PDF', 'Best for printing or filling in on screen.'], ['docx', docx, 'Word', 'Best if you want to edit the form itself.']].forEach(function(t){ const kind = t[0], f = t[1]; %>
+  <div class="card card-pad form-tpl">
+    <div style="display:flex;gap:14px;align-items:center">
+      <span class="doc-ext big <%= kind %>"><%= kind.toUpperCase() %></span>
+      <div class="grow"><h3>NAYA Employment Application Form · <%= t[2] %></h3>
+        <div class="small muted"><%= f ? f.filename + ' · ' + Math.round(f.size / 1024) + ' KB' + (f.updated_by ? ' · replaced ' + u.fmtDateTime(f.updated_at) : '') : 'Not uploaded' %></div>
+        <div class="small faint"><%= t[3] %></div></div>
+    </div>
+    <div class="actions mt">
+      <% if (f) { %><a class="btn primary" href="/admin/documents/template/<%= kind %>"><%- include('../partials/icon', { n: 'download' }) %> Download <%= t[2] %></a><% } %>
+      <% if (can('manage')) { %>
+      <form method="post" action="/admin/documents/template/<%= kind %>" enctype="multipart/form-data" class="tpl-replace" data-confirm="Replace the blank <%= t[2] %> form with this file? Everyone downloading it will get the new version." data-confirm-ok="Replace">
+        <%- include('../partials/csrf') %>
+        <label class="btn"><%- include('../partials/icon', { n: 'edit' }) %> Replace…<input type="file" name="file" class="sr-only" accept="<%= kind === 'pdf' ? '.pdf,application/pdf' : '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document' %>" data-autoform></label>
+      </form><% } %>
+    </div>
+  </div>
+  <% }) %>
+</div>
+
+<div class="card mt-lg fill">
+  <div class="card-head"><h2>Signed application forms</h2><span class="small muted"><%= staff.filter(x => x.is_active && x.forms).length %> of <%= staff.filter(x => x.is_active).length %> active staff on file</span></div>
+  <div class="table-wrap scroll-y"><table class="tbl">
+    <thead><tr><th>Staff</th><th>Joined</th><th>Signed form</th><th class="right"></th></tr></thead>
+    <tbody><% staff.forEach(function(x){ %>
+      <tr class="click" data-href="/admin/staff/<%= x.id %>#documents">
+        <td><div class="person"><span class="avatar sm"><%= x.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase() %></span><div><b><%= x.name %></b><div class="small muted"><%= x.position || ROLES[x.role].label %><%= x.is_active ? '' : ' · deactivated' %></div></div></div></td>
+        <td class="small muted nowrap"><%= x.join_date ? u.fmtDate(x.join_date) : '—' %></td>
+        <td><% if (x.forms) { %><span class="pill approved">On file<%= x.forms > 1 ? ' · ' + x.forms : '' %></span> <span class="small faint"><%= u.fmtDate(x.last_upload) %></span><% } else { %><span class="pill pending">Missing</span><% } %></td>
+        <td class="right"><a class="btn sm" href="/admin/staff/<%= x.id %>#documents"><%= x.forms ? 'View' : (can('manage') ? 'Upload' : 'View') %></a></td>
+      </tr>
+    <% }) %></tbody>
+  </table></div>
+</div>
+<p class="small faint mt">Signed forms contain personal details (NRIC, address, salary). Only the system owner and super admins can open them, and every view and download is recorded in the audit log.</p>
+</div>
+<%- include('../partials/foot') %>

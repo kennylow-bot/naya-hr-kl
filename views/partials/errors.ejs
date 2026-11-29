@@ -1,0 +1,1 @@
+<% if (errors && errors.length) { %><div class="alert error" role="alert"><%- include('icon', { n: 'alert' }) %><div><b>Please fix the following:</b><ul><% errors.forEach(function(e){ %><li><%= e %></li><% }) %></ul></div></div><% } %>

@@ -1,0 +1,44 @@
+<%- include('../partials/head') %>
+<div class="page-head"><div><a class="small" href="/admin/staff<%= isNew ? '' : '/' + s.id %>">← Back</a><h1 style="margin-top:6px"><%= isNew ? 'Add a staff member' : 'Edit ' + s.name %></h1>
+  <p><%= isNew ? 'A temporary password will be generated. They must change it on first sign-in.' : s.email %></p></div></div>
+<div class="grid g-main">
+  <div class="card card-pad">
+    <%- include('../partials/errors', { errors }) %>
+    <form class="form" method="post" action="/admin/staff<%= isNew ? '' : '/' + s.id %>" data-confirm="<%= isNew ? 'Create this staff account? A temporary password will be generated.' : 'Save changes to ' + s.name + '?' %>" data-confirm-ok="<%= isNew ? 'Create account' : 'Save changes' %>">
+      <%- include('../partials/csrf') %>
+      <div class="row">
+        <div class="field"><label for="name">Full name</label><input class="input" id="name" name="name" value="<%= s.name || '' %>" required maxlength="120"></div>
+        <div class="field"><label for="email">Company email</label><input class="input" id="email" name="email" type="email" value="<%= s.email || '' %>" <%= isNew ? 'required' : 'disabled' %> placeholder="name@<%= domain %>" maxlength="254"><% if (isNew) { %><div class="hint">Must be an @<%= domain %> address.</div><% } %></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="position">Position</label><input class="input" id="position" name="position" value="<%= s.position || '' %>" maxlength="120" placeholder="e.g. Marketing Executive"></div>
+        <div class="field"><label for="department">Department</label><input class="input" id="department" name="department" value="<%= s.department || '' %>" maxlength="120" placeholder="e.g. Marketing"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="join_date">Join date</label><input class="input" type="date" id="join_date" name="join_date" value="<%= s.join_date || '' %>"><div class="hint">Used to scale annual &amp; medical leave by years of service.</div></div>
+        <% if (s.role !== 'owner') { %>
+        <div class="field"><label for="role">Role</label><select class="input" id="role" name="role">
+          <option value="staff" <%= s.role === 'staff' ? 'selected' : '' %>>Staff — own leave &amp; claims only</option>
+          <option value="super_admin" <%= s.role === 'super_admin' ? 'selected' : '' %>>Super Admin — view everything, no changes</option></select></div>
+        <% } %>
+      </div>
+      <% if (isNew) { %><label class="check"><input type="checkbox" name="send_email" value="1" checked><span>Email the sign-in details to them<% if (!smtpOn) { %> <span class="faint">(SMTP not set up yet — will be logged to data/outbox.log)</span><% } %></span></label><% } %>
+      <div class="actions"><button class="btn primary" type="submit"><%= isNew ? 'Create account' : 'Save changes' %></button><a class="btn ghost" href="/admin/staff">Cancel</a></div>
+    </form>
+  </div>
+  <div class="card card-pad">
+    <h3>Roles at a glance</h3>
+    <table class="tbl mt small">
+      <thead><tr><th></th><th>Staff</th><th>Super Admin</th><th>Owner</th></tr></thead>
+      <tbody>
+        <tr><td>Own leave &amp; claims</td><td>✓</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Team calendar</td><td>✓</td><td>✓</td><td>✓</td></tr>
+        <tr><td>View everyone’s requests</td><td>—</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Approve / reject</td><td>—</td><td>—</td><td>✓</td></tr>
+        <tr><td>Edit / delete</td><td>—</td><td>—</td><td>✓</td></tr>
+        <tr><td>Manage staff &amp; settings</td><td>—</td><td>—</td><td>✓</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<%- include('../partials/foot') %>

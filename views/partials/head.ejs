@@ -1,0 +1,47 @@
+<%- include('html-head') %>
+<%
+  const initials = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  const navItem = (href, ic, label, extra) => {
+    const active = href === '/' ? path === '/' : path === href || path.startsWith(href + '/');
+    return `<a href="${href}" class="${active ? 'active' : ''}">${include('icon', { n: ic })}<span>${label}</span>${extra || ''}</a>`;
+  };
+%>
+<body>
+<div class="shell">
+  <aside class="sidebar" aria-label="Main navigation">
+    <div class="logo"><a href="/"><img src="/img/naya-logo.png" alt="NAYA"></a><span>HR</span></div>
+    <nav class="nav">
+      <div class="group">Workspace</div>
+      <%- navItem('/', 'home', 'Dashboard') %>
+      <%- navItem('/calendar', 'calendar', 'Calendar') %>
+      <%- navItem('/leaves', 'leave', 'Leave', pendingLeaves ? `<span class="count alert" title="${pendingLeaves} waiting for approval">${pendingLeaves}</span>` : '') %>
+      <%- navItem('/claims', 'receipt', 'Claims', pendingClaims ? `<span class="count alert" title="${pendingClaims} waiting for approval">${pendingClaims}</span>` : '') %>
+      <%- navItem('/notifications', 'bell', 'Notifications', unread ? `<span class="count">${unread}</span>` : '') %>
+      <% if (can('viewAll')) { %>
+        <div class="group">Administration</div>
+        <% if (can('manage')) { %><%- navItem('/announcements', 'megaphone', 'Announcements') %><% } %>
+        <%- navItem('/admin/staff', 'users', 'Staff') %>
+        <%- navItem('/admin/approvers', 'check', 'Approvers') %>
+        <%- navItem('/admin/entitlements', 'leave', 'Leave entitlements') %>
+        <%- navItem('/admin/documents', 'file', 'Forms & documents') %>
+        <%- navItem('/admin/holidays', 'flag', 'Public holidays') %>
+        <%- navItem('/admin/settings', 'settings', 'Settings') %>
+        <%- navItem('/admin/audit', 'shield', 'Audit log') %>
+      <% } %>
+    </nav>
+    <div class="me">
+      <a href="/profile" class="avatar" title="My profile"><%= initials(user.name) %></a>
+      <div class="who"><b><%= user.name %></b><span class="role <%= user.role %>"><%= ROLES[user.role].label %></span></div>
+      <form method="post" action="/logout" data-confirm="Sign out of Naya HR?" data-confirm-ok="Sign out"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit" title="Sign out" aria-label="Sign out"><%- include('icon', { n: 'logout' }) %></button></form>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button class="iconbtn menu-toggle" data-toggle-nav aria-label="Open menu"><%- include('icon', { n: 'menu' }) %></button>
+      <div class="crumb"><%= new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()) %></div>
+      <div class="spacer"></div>
+      <a class="iconbtn" href="/notifications" aria-label="Notifications"><%- include('icon', { n: 'bell' }) %><% if (unread) { %><span class="dot"><%= unread > 99 ? '99+' : unread %></span><% } %></a>
+      <a class="iconbtn" href="/profile" aria-label="My profile"><%- include('icon', { n: 'user' }) %></a>
+    </header>
+    <main class="content">
+      <% if (flash) { %><div class="alert <%= flash.type %>" role="status"><%- include('icon', { n: flash.type === 'success' ? 'check' : 'alert' }) %><span><%= flash.msg %></span></div><% } %>

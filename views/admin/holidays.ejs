@@ -1,0 +1,26 @@
+<%- include('../partials/head') %>
+<div class="fit-page">
+<div class="page-head"><div><h1>Public holidays</h1><p>Kuala Lumpur (W.P.) holidays — excluded from leave day counts and shown on the calendar.</p></div>
+  <nav class="seg tabs"><% years.forEach(function(y){ %><a href="?year=<%= y %>" class="<%= y === year ? 'on' : '' %>"><%= y %></a><% }) %></nav></div>
+<div class="grid g-main fill">
+  <div class="card scroll-y">
+    <% if (!list.length) { %><div class="empty"><%- include('../partials/icon', { n: 'flag' }) %>No holidays for <%= year %> yet.</div><% } else { %>
+    <ul class="list cols-2"><% list.forEach(function(h){ const d = new Date(h.date + 'T00:00:00Z'); %>
+      <li><div class="datebox"><b><%= d.getUTCDate() %></b><span><%= d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }) %></span></div>
+        <div class="grow"><div class="t"><%= h.name %></div><div class="s"><%= d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }) %></div></div>
+        <% if (can('manage')) { %><form method="post" action="/admin/holidays/<%= h.id %>/delete" data-confirm="Remove <%= h.name %> (<%= u.fmtDate(h.date) %>) from the holiday list?" data-confirm-ok="Remove" data-confirm-tone="danger"><%- include('../partials/csrf') %><button class="btn ghost sm" type="submit" aria-label="Remove <%= h.name %>"><%- include('../partials/icon', { n: 'trash' }) %></button></form><% } %></li>
+    <% }) %></ul><% } %>
+  </div>
+  <div class="grid" style="align-content:start">
+    <% if (can('manage')) { %>
+    <div class="card card-pad"><h3>Add a holiday</h3>
+      <form class="form mt" method="post" action="/admin/holidays" data-confirm="Add this public holiday? It will be excluded from leave day counts." data-confirm-ok="Add holiday"><%- include('../partials/csrf') %>
+        <div class="field"><label for="date">Date</label><input class="input" type="date" id="date" name="date" required></div>
+        <div class="field"><label for="hname">Name</label><input class="input" id="hname" name="name" required maxlength="120" placeholder="e.g. Special public holiday"></div>
+        <button class="btn primary" type="submit"><%- include('../partials/icon', { n: 'plus' }) %> Add holiday</button></form></div>
+    <% } %>
+    <div class="alert info"><%- include('../partials/icon', { n: 'info' }) %><span>Pre-loaded from the official 2026 and 2027 schedules. Islamic holidays and Deepavali can shift by a day once officially confirmed, and the government sometimes announces extra holidays. Update this list when that happens.</span></div>
+  </div>
+</div>
+</div>
+<%- include('../partials/foot') %>

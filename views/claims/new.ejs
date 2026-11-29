@@ -1,0 +1,30 @@
+<%- include('../partials/head') %>
+<div class="page-head"><div><h1>Submit a claim</h1><p>Attach a clear photo or PDF of your receipt.</p></div></div>
+<div class="grid g-main">
+  <div class="card card-pad">
+    <%- include('../partials/errors', { errors }) %>
+    <form class="form" method="post" action="/claims" enctype="multipart/form-data" data-confirm="Submit this claim for approval?" data-confirm-ok="Submit claim">
+      <%- include('../partials/csrf') %>
+      <div class="row">
+        <div class="field"><label for="claim_type_id">Claim type</label>
+          <select class="input" id="claim_type_id" name="claim_type_id" required><option value="">Choose…</option>
+            <% types.forEach(function(t){ %><option value="<%= t.id %>" <%= form.claim_type_id == t.id ? 'selected' : '' %>><%= t.name %></option><% }) %></select></div>
+        <div class="field"><label for="expense_date">Expense date</label><input class="input" type="date" id="expense_date" name="expense_date" max="<%= today %>" value="<%= form.expense_date || today %>" required></div>
+      </div>
+      <div class="field"><label for="amount">Amount</label><div class="input-group"><span class="prefix">RM</span><input class="input" id="amount" name="amount" inputmode="decimal" placeholder="0.00" value="<%= form.amount || '' %>" required pattern="[0-9,]+(\.[0-9]{1,2})?"></div></div>
+      <div class="field"><label for="description">Description</label><textarea class="input" id="description" name="description" maxlength="1000" required placeholder="e.g. Grab from office to client meeting at KLCC"><%= form.description || '' %></textarea></div>
+      <div class="field"><label>Receipt</label>
+        <label class="filebox"><%- include('../partials/icon', { n: 'file' }) %><div data-file-label>PDF, JPG, PNG or WEBP · max 4 MB</div><input type="file" name="receipt" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" required></label></div>
+      <div class="actions"><button class="btn primary" type="submit">Submit claim</button><a class="btn ghost" href="/claims">Cancel</a></div>
+    </form>
+  </div>
+  <div class="card card-pad">
+    <h3>Tips for a quick approval</h3>
+    <ul class="muted" style="padding-left:18px;margin:12px 0 0;line-height:1.8">
+      <li>Make sure the receipt shows the date, merchant and total.</li>
+      <li>One receipt per claim keeps things easy to track.</li>
+      <li>Mention the client or project in the description.</li>
+    </ul>
+  </div>
+</div>
+<%- include('../partials/foot') %>

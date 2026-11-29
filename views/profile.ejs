@@ -1,0 +1,27 @@
+<%- include('partials/head') %>
+<div class="page-head"><div><h1>My profile</h1><p>Your account details and leave balances for <%= year %>.</p></div>
+  <div class="actions"><a class="btn" href="/change-password"><%- include('partials/icon', { n: 'key' }) %> Change password</a></div></div>
+<div class="grid g-main">
+  <div class="card">
+    <div class="card-head"><h2>Leave balances · <%= year %></h2></div>
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>Type</th><th class="right">Entitled</th><th class="right">Used</th><th class="right">Pending</th><th class="right">Remaining</th></tr></thead>
+      <tbody><% balances.forEach(function(b){ %>
+        <tr><td><span class="tag"><i style="background:<%= b.type.color %>"></i><%= b.type.name %></span></td>
+          <td class="right"><%= b.entitled === null ? 'No limit' : b.entitled %></td><td class="right"><%= b.used %></td><td class="right"><%= b.pending %></td>
+          <td class="right"><b><%= b.remaining === null ? '—' : b.remaining %></b></td></tr>
+      <% }) %></tbody></table></div>
+  </div>
+  <div class="card card-pad">
+    <div style="display:flex;gap:16px;align-items:center"><span class="avatar lg"><%= user.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase() %></span>
+      <div><h2><%= user.name %></h2><span class="role <%= user.role %>"><%= ROLES[user.role].label %></span></div></div>
+    <dl class="dl mt">
+      <dt>Email</dt><dd><%= user.email %></dd>
+      <dt>Position</dt><dd><%= user.position || '—' %></dd>
+      <dt>Department</dt><dd><%= user.department || '—' %></dd>
+      <dt>Joined</dt><dd><%= user.join_date ? u.fmtDate(user.join_date) : '—' %></dd>
+      <dt>Last sign-in</dt><dd><%= u.fmtDateTime(user.last_login_at) || '—' %></dd>
+    </dl>
+  </div>
+</div>
+<%- include('partials/foot') %>

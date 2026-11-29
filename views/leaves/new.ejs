@@ -1,0 +1,33 @@
+<%- include('../partials/head') %>
+<div class="page-head"><div><h1>Apply for leave</h1><p>Weekends and KL public holidays are excluded automatically.</p></div></div>
+<div class="grid g-main">
+  <div class="card card-pad">
+    <%- include('../partials/errors', { errors }) %>
+    <form id="leave-form" class="form" method="post" action="/leaves" data-confirm="Submit this leave request for approval?" data-confirm-ok="Submit request">
+      <%- include('../partials/csrf') %>
+      <div class="field"><label for="leave_type_id">Leave type</label>
+        <select class="input" id="leave_type_id" name="leave_type_id" required><option value="">Choose…</option>
+          <% types.forEach(function(t){ %><option value="<%= t.id %>" <%= form.leave_type_id == t.id ? 'selected' : '' %>><%= t.name %></option><% }) %></select></div>
+      <div class="row">
+        <div class="field"><label for="start_date">From</label><input class="input" type="date" id="start_date" name="start_date" value="<%= form.start_date || '' %>" required></div>
+        <div class="field"><label for="end_date">To</label><input class="input" type="date" id="end_date" name="end_date" value="<%= form.end_date || '' %>" required></div>
+      </div>
+      <div class="field" id="half-wrap"><label>Duration</label>
+        <div class="seg">
+          <label><input type="radio" name="half_day" value="" <%= !form.half_day ? 'checked' : '' %>><span>Full day</span></label>
+          <label><input type="radio" name="half_day" value="AM" <%= form.half_day === 'AM' ? 'checked' : '' %>><span>Half day · AM</span></label>
+          <label><input type="radio" name="half_day" value="PM" <%= form.half_day === 'PM' ? 'checked' : '' %>><span>Half day · PM</span></label>
+        </div></div>
+      <div class="days-preview"><%- include('../partials/icon', { n: 'calendar' }) %><span>Working days requested:</span><b id="days-count">–</b></div>
+      <div class="field"><label for="reason">Reason <span class="req">*</span></label><textarea class="input" id="reason" name="reason" maxlength="1000" required minlength="3" placeholder="e.g. Family trip to Penang"><%= form.reason || '' %></textarea></div>
+      <div class="actions"><button class="btn primary" type="submit">Submit request</button><a class="btn ghost" href="/leaves">Cancel</a></div>
+    </form>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>Your balance · <%= u.todayKL().slice(0,4) %></h3></div>
+    <ul class="list"><% balances.forEach(function(b){ %>
+      <li><span class="tag grow"><i style="background:<%= b.type.color %>"></i><%= b.type.name %></span><b><%= b.remaining === null ? 'No limit' : b.remaining + ' left' %></b></li>
+    <% }) %></ul>
+  </div>
+</div>
+<%- include('../partials/foot') %>

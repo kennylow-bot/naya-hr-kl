@@ -1,0 +1,47 @@
+<%- include('../partials/head') %>
+<div class="fit-page">
+<div class="page-head">
+  <div><h1>Claims</h1><p><%= scope === 'team' ? 'Requests from people you approve for.' : all ? 'All staff expense claims.' : 'Your expense claims and reimbursements.' %></p></div>
+  <div class="actions">
+    <% if (can('viewAll') || isClaimApprover) { %>
+      <nav class="seg tabs">
+        <% if (can('viewAll')) { %><a href="/claims" class="<%= scope === 'all' ? 'on' : '' %>">All staff</a><% } %>
+        <% if (isClaimApprover) { %><a href="/claims?scope=team" class="<%= scope === 'team' ? 'on' : '' %>">To approve<% if (pendingClaims && !can('viewAll')) { %> <span class="tab-count"><%= pendingClaims %></span><% } %></a><% } %>
+        <a href="/claims?scope=mine" class="<%= scope === 'mine' ? 'on' : '' %>">Mine</a>
+      </nav>
+
+      <% if (all) { %><a class="btn" href="/claims/export.csv?<%= new URLSearchParams(Object.entries(filters).filter(([k,v]) => v && k !== 'scope')).toString() %>"><%- include('../partials/icon', { n: 'download' }) %> Export CSV</a><% } %>
+    <% } %>
+    <a class="btn primary" href="/claims/new"><%- include('../partials/icon', { n: 'plus' }) %> Submit claim</a>
+  </div>
+</div>
+<div class="grid g-3" style="margin-bottom:20px">
+  <div class="card stat"><div class="label"><span class="ico a"><%- include('../partials/icon', { n: 'clock' }) %></span>Pending</div><div class="value"><%= u.money(totals.pending) %></div><div class="sub">in this list</div></div>
+  <div class="card stat"><div class="label"><span class="ico g"><%- include('../partials/icon', { n: 'check' }) %></span>Approved, unpaid</div><div class="value"><%= u.money(totals.approved) %></div><div class="sub">awaiting reimbursement</div></div>
+  <div class="card stat"><div class="label"><span class="ico"><%- include('../partials/icon', { n: 'wallet' }) %></span>Paid</div><div class="value"><%= u.money(totals.paid) %></div><div class="sub">reimbursed</div></div>
+</div>
+<div class="card fill">
+  <form class="filters" method="get" data-autosubmit><% if (scope !== 'all') { %><input type="hidden" name="scope" value="<%= scope %>"><% } %>
+    <% if (all) { %>
+      <select class="input" name="user" aria-label="Staff"><option value="">All staff</option><% users.forEach(function(x){ %><option value="<%= x.id %>" <%= String(filters.user) === String(x.id) ? 'selected' : '' %>><%= x.name %></option><% }) %></select>
+    <% } %>
+    <select class="input" name="status" aria-label="Status"><option value="">Any status</option><% ['pending','approved','paid','rejected','cancelled'].forEach(function(s){ %><option value="<%= s %>" <%= filters.status === s ? 'selected' : '' %>><%= s[0].toUpperCase() + s.slice(1) %></option><% }) %></select>
+    <input class="input" type="month" name="month" value="<%= filters.month || '' %>" aria-label="Expense month">
+    <button class="btn sm" type="submit">Filter</button>
+  </form>
+  <% if (!claims.length) { %><div class="empty"><%- include('../partials/icon', { n: 'receipt' }) %>No claims found.</div><% } else { %>
+  <div class="table-wrap scroll-y"><table class="tbl">
+    <thead><tr><% if (scope !== 'mine') { %><th>Staff</th><% } %><th>Type</th><th>Description</th><th>Expense date</th><th class="right">Amount</th><th>Status</th></tr></thead>
+    <tbody><% claims.forEach(function(c){ %>
+      <tr class="click <%= c.status === 'pending' ? 'row-pending' : '' %>" data-href="/claims/<%= c.id %>">
+        <% if (scope !== 'mine') { %><td><div class="person"><span class="avatar sm"><%= c.user_name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase() %></span><%= c.user_name %></div></td><% } %>
+        <td class="nowrap"><%= c.type_name %></td>
+        <td><a href="/claims/<%= c.id %>"><%= c.description.length > 60 ? c.description.slice(0, 60) + '…' : c.description %></a></td>
+        <td class="nowrap"><%= u.fmtDate(c.expense_date) %></td>
+        <td class="right nowrap"><b><%= u.money(c.amount_cents) %></b></td>
+        <td><%- include('../partials/status', { s: c.status }) %></td>
+      </tr>
+    <% }) %></tbody></table></div><% } %>
+</div>
+</div>
+<%- include('../partials/foot') %>

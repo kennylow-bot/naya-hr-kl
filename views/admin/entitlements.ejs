@@ -1,0 +1,36 @@
+<%- include('../partials/head') %>
+<div class="fit-page">
+<div class="page-head">
+  <div><h1>Leave entitlements</h1><p>Annual &amp; Medical leave days for each person in <%= year %>.<%= can('manage') ? ' Type a number to set it, or leave blank to use the automatic value.' : '' %></p></div>
+  <nav class="seg tabs"><% for (let y = Number(u.todayKL().slice(0,4)) - 1; y <= Number(u.todayKL().slice(0,4)) + 1; y++) { %><a href="?year=<%= y %>" class="<%= y === year ? 'on' : '' %>"><%= y %></a><% } %></nav>
+</div>
+<form class="fill" method="post" action="/admin/entitlements" data-confirm="Save Annual &amp; Medical leave entitlements for <%= year %>? Staff balances update immediately." data-confirm-ok="Save entitlements">
+  <%- include('../partials/csrf') %><input type="hidden" name="year" value="<%= year %>">
+  <div class="card fill"><div class="table-wrap scroll-y"><table class="tbl ent-table">
+    <thead>
+      <tr><th rowspan="2">Staff</th><th rowspan="2">Service</th><% types.forEach(function(t){ %><th colspan="2" class="ent-group"><span class="tag"><i style="background:<%= t.color %>"></i><%= t.name %></span></th><% }) %></tr>
+      <tr><% types.forEach(function(){ %><th>Days / year</th><th class="right">Used · Left</th><% }) %></tr>
+    </thead>
+    <tbody><% rows.forEach(function(r){ %>
+      <tr>
+        <td><div class="person"><span class="avatar sm"><%= r.u.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase() %></span><div><a href="/admin/staff/<%= r.u.id %>"><b><%= r.u.name %></b></a><div class="small muted"><%= r.u.position || ROLES[r.u.role].label %></div></div></div></td>
+        <td class="small muted nowrap"><%= r.u.join_date ? r.service + ' yr' + (r.service === 1 ? '' : 's') : 'No join date' %></td>
+        <% r.cells.forEach(function(c){ const left = c.effective === null ? null : c.effective - c.taken; %>
+          <td class="ent-group">
+            <% if (can('manage')) { %>
+              <input class="input ent-input <%= c.override !== null ? 'set' : '' %>" name="e_<%= r.u.id %>_<%= c.t.id %>" value="<%= c.override === null ? '' : c.override %>" placeholder="<%= c.auto === null ? '—' : c.auto %>" inputmode="decimal" aria-label="<%= c.t.name %> days for <%= r.u.name %>">
+              <div class="tiny faint"><%= c.override !== null ? 'Custom' : 'Auto: ' + c.auto %></div>
+            <% } else { %><b><%= c.effective === null ? '—' : c.effective %></b> <span class="tiny faint"><%= c.override !== null ? 'custom' : 'auto' %></span><% } %>
+          </td>
+          <td class="right nowrap small"><%= c.taken %> · <b class="<%= left !== null && left < 0 ? 'neg' : '' %>"><%= left === null ? '—' : left %></b></td>
+        <% }) %>
+      </tr>
+    <% }) %></tbody>
+  </table></div>
+  <div class="card-pad" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:14px">
+    <span class="small muted">Auto values follow the Employment Act 1955 by years of service (Annual 8 / 12 / 16, Medical 14 / 18 / 22). "Used" includes pending requests.</span>
+    <% if (can('manage')) { %><button class="btn primary" type="submit">Save entitlements</button><% } %>
+  </div></div>
+</form>
+</div>
+<%- include('../partials/foot') %>

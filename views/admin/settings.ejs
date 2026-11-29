@@ -1,0 +1,52 @@
+<%- include('../partials/head') %>
+<div class="page-head"><div><h1>Settings</h1><p>Leave types, claim categories and system status.</p></div></div>
+<div class="grid g-main">
+  <div class="grid" style="align-content:start">
+    <div class="card"><div class="card-head"><h2>Leave types</h2></div>
+      <form method="post" action="/admin/settings/leave-types" data-confirm="Save leave type settings?" data-confirm-ok="Save"><%- include('../partials/csrf') %>
+        <div class="table-wrap"><table class="tbl">
+          <thead><tr><th>Type</th><th>Default days / year</th><th>Colour</th><th>Active</th></tr></thead>
+          <tbody><% leaveTypes.forEach(function(t){ %>
+            <tr><td><b><%= t.name %></b><% if (t.rule) { %><div class="small faint">Auto-scales by service: <%= t.rule === 'annual' ? '<2 yrs → default · 2–5 yrs → 12 · 5+ yrs → 16' : '<2 yrs → default · 2–5 yrs → 18 · 5+ yrs → 22' %></div><% } %></td>
+              <td><input class="input" style="height:36px;width:110px" name="days_<%= t.id %>" value="<%= t.default_days === null ? '' : t.default_days %>" placeholder="No limit" <%= can('manage') ? '' : 'disabled' %>></td>
+              <td><input type="color" name="color_<%= t.id %>" value="<%= t.color %>" <%= can('manage') ? '' : 'disabled' %> aria-label="Colour for <%= t.name %>"></td>
+              <td><input type="checkbox" name="active_<%= t.id %>" value="1" <%= t.active ? 'checked' : '' %> <%= can('manage') ? '' : 'disabled' %> aria-label="<%= t.name %> active"></td></tr>
+          <% }) %>
+          <% if (can('manage')) { %><tr><td><input class="input" style="height:36px" name="new_name" placeholder="+ New leave type" maxlength="60"></td><td><input class="input" style="height:36px;width:110px" name="new_days" placeholder="Days"></td><td><input type="color" name="new_color" value="#0866d7" aria-label="New type colour"></td><td></td></tr><% } %>
+          </tbody></table></div>
+        <% if (can('manage')) { %><div class="card-pad" style="padding-top:12px"><button class="btn primary sm" type="submit">Save leave types</button></div><% } %>
+      </form></div>
+    <div class="card"><div class="card-head"><h2>Claim categories</h2><span class="small muted">Order shown in the claim form’s dropdown</span></div>
+      <form method="post" action="/admin/settings/claim-types" data-confirm="Save claim categories and their order?" data-confirm-ok="Save"><%- include('../partials/csrf') %>
+        <ol class="list sortable" id="claim-order"><% claimTypes.forEach(function(t, i){ %>
+          <li data-sort-item><input type="hidden" name="order" value="<%= t.id %>">
+            <span class="sort-num"><%= i + 1 %></span>
+            <label class="check grow"><input type="checkbox" name="active_<%= t.id %>" value="1" <%= t.active ? 'checked' : '' %> <%= can('manage') ? '' : 'disabled' %>><span><%= t.name %><% if (!t.active) { %> <span class="faint small">(hidden)</span><% } %></span></label>
+            <% if (can('manage')) { %><span class="sort-btns">
+              <button type="button" class="btn ghost sm" data-move="up" aria-label="Move <%= t.name %> up" title="Move up"><%- include('../partials/icon', { n: 'chevu' }) %></button>
+              <button type="button" class="btn ghost sm" data-move="down" aria-label="Move <%= t.name %> down" title="Move down"><%- include('../partials/icon', { n: 'chevd' }) %></button>
+            </span><% } %>
+          </li><% }) %>
+        </ol>
+        <% if (can('manage')) { %><div class="card-pad" style="padding-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <input class="input" style="height:36px;flex:1;min-width:180px" name="new_name" placeholder="+ New category (added at the bottom)" maxlength="60">
+          <button class="btn primary sm" type="submit">Save categories</button>
+          <span class="small muted sort-hint" hidden>Order changed. Click Save to apply.</span>
+        </div><% } %>
+      </form></div>
+  </div>
+  <div class="grid" style="align-content:start">
+    <div class="card card-pad"><h3>System status</h3>
+      <dl class="dl mt">
+        <dt>Email (SMTP)</dt><dd><%= smtpOn ? 'Connected · ' + config.smtp.host : 'Not configured' %></dd>
+        <dt>Company domain</dt><dd>@<%= config.allowedDomain %></dd>
+        <dt>Session length</dt><dd><%= config.sessionHours %> hours</dd>
+        <dt>Temp password</dt><dd>Expires after <%= config.tempPasswordDays %> days</dd>
+        <dt>Lockout</dt><dd><%= config.maxFailedLogins %> failed tries → <%= config.lockMinutes %> min</dd>
+      </dl>
+      <% if (!smtpOn) { %><div class="alert warn mt"><%- include('../partials/icon', { n: 'alert' }) %><span>Emails are being written to <code>data/outbox.log</code>. Add SMTP details to <code>.env</code> to send real emails.</span></div><% } %>
+    </div>
+    <div class="card card-pad"><h3>About default leave days</h3><p class="small muted">Defaults follow the minimums in Malaysia’s Employment Act 1955: annual leave s.60E, sick leave s.60F (60 days hospitalisation), maternity s.37 (98 days), paternity s.60FA (7 days). Compassionate leave is company policy. You can override any of these per staff member on their profile.</p></div>
+  </div>
+</div>
+<%- include('../partials/foot') %>

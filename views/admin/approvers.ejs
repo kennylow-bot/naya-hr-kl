@@ -1,0 +1,31 @@
+<%- include('../partials/head') %>
+<div class="fit-page">
+<div class="page-head"><div><h1>Approvers</h1><p>Choose who can approve each person’s leave and claims. You can always approve everything yourself.</p></div></div>
+<form class="fill" method="post" action="/admin/approvers" data-confirm="Save approver assignments? New requests will be sent to the chosen approvers (and to you)." data-confirm-ok="Save approvers">
+  <%- include('../partials/csrf') %>
+  <div class="card fill"><div class="table-wrap scroll-y"><table class="tbl">
+    <thead><tr><th>Person</th><th>Leave approved by</th><th>Claims approved by</th></tr></thead>
+    <tbody><% if (!people.length) { %><tr><td colspan="3"><div class="empty">Add staff first, then assign approvers here.</div></td></tr><% } %>
+    <% people.forEach(function(p){ %>
+      <tr>
+        <td><div class="person"><span class="avatar sm"><%= p.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase() %></span><div><a href="/admin/staff/<%= p.id %>"><b><%= p.name %></b></a><div class="small muted"><%= p.position || '' %><%= p.position ? ' · ' : '' %><span class="role <%= p.role %>"><%= ROLES[p.role].label %></span></div></div></div></td>
+        <% ['leave','claim'].forEach(function(k){ const cur = p[k + '_approver_id']; %>
+        <td>
+          <% if (can('manage')) { %>
+          <select class="input approver-select <%= cur ? 'set' : '' %>" name="<%= k %>_<%= p.id %>" aria-label="<%= k === 'leave' ? 'Leave' : 'Claims' %> approver for <%= p.name %>">
+            <option value="">System owner only</option>
+            <% candidates.filter(c => c.id !== p.id).forEach(function(c){ %><option value="<%= c.id %>" <%= cur === c.id ? 'selected' : '' %>><%= c.name %> (<%= ROLES[c.role].label %>)</option><% }) %>
+          </select>
+          <% } else { const c = candidates.find(x => x.id === cur); %><%= c ? c.name : 'System owner only' %><% } %>
+        </td>
+        <% }) %>
+      </tr>
+    <% }) %></tbody>
+  </table></div>
+  <div class="card-pad" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:12px">
+    <span class="small muted">Approvers can open, approve or reject only the requests of the people assigned to them, never their own. They get an email and an in-app alert for each new request. Deleting, revoking and marking claims as paid stay with you.</span>
+    <% if (can('manage')) { %><button class="btn primary" type="submit">Save approvers</button><% } %>
+  </div></div>
+</form>
+</div>
+<%- include('../partials/foot') %>

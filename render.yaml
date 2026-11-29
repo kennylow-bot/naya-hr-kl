@@ -21,8 +21,6 @@ services:
         value: "true"
       - key: DB_PATH
         value: /var/data/naya-hr.db
-      - key: UPLOAD_DIR
-        value: /var/data/uploads
       - key: SESSION_SECRET
         generateValue: true     # Render creates a long random secret for you
       - key: OWNER_EMAIL

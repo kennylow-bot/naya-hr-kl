@@ -1,0 +1,115 @@
+<%- include('partials/head') %>
+<%
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: 'numeric', hour12: false }).format(new Date()));
+  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const range = (a, b) => a === b ? u.fmtDate(a) : `${u.fmtDate(a)} – ${u.fmtDate(b)}`;
+  const ini = (n) => n.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+  const recent = myLeaves.map(l => ({ kind: 'leave', id: l.id, title: l.type_name, sub: range(l.start_date, l.end_date) + ' · ' + l.days + 'd', status: l.status, at: l.created_at }))
+    .concat(myClaims.map(c => ({ kind: 'claim', id: c.id, title: u.money(c.amount_cents), sub: c.type_name + ' · ' + u.fmtDate(c.expense_date), status: c.status, at: c.created_at })))
+    .sort((a, b) => a.at < b.at ? 1 : -1).slice(0, 8);
+%>
+<div class="dash-fit">
+<section class="hero">
+  <div class="hero-row">
+    <div>
+      <h1><%= greet %>, <%= user.name.split(' ')[0] %> 👋</h1>
+      <% if (latestAnn) { %><a class="hero-ann" href="/announcements/<%= latestAnn.id %>"><%- include('partials/icon', { n: 'megaphone' }) %><span>Latest: <b><%= latestAnn.title %></b></span></a>
+      <% } else { %><p><%= can('manage') ? 'Here’s what needs your attention today.' : 'Here’s a snapshot of your leave and claims.' %></p><% } %>
+    </div>
+    <div class="actions">
+      <a class="btn primary" href="/leaves/new"><%- include('partials/icon', { n: 'plus' }) %> Apply leave</a>
+      <a class="btn on-dark" href="/claims/new"><%- include('partials/icon', { n: 'receipt' }) %> Submit claim</a>
+      <a class="btn on-dark" href="/calendar"><%- include('partials/icon', { n: 'calendar' }) %> Calendar</a>
+    </div>
+  </div>
+</section>
+
+<% if (stats) { %>
+<div class="stats-row">
+  <a class="card stat link" href="/leaves?status=pending"><div class="label"><span class="ico a"><%- include('partials/icon', { n: 'clock' }) %></span>Pending leave</div><div class="value"><%= stats.pendingLeaves %></div><div class="sub">awaiting decision</div></a>
+  <a class="card stat link" href="/claims?status=pending"><div class="label"><span class="ico"><%- include('partials/icon', { n: 'wallet' }) %></span>Pending claims</div><div class="value"><%= stats.pendingClaims %></div><div class="sub"><%= u.money(stats.pendingClaimAmt) %> total</div></a>
+  <a class="card stat link" href="/calendar"><div class="label"><span class="ico t"><%- include('partials/icon', { n: 'leave' }) %></span>Out today</div><div class="value"><%= stats.outToday %></div><div class="sub">on approved leave</div></a>
+  <a class="card stat link" href="/admin/staff"><div class="label"><span class="ico g"><%- include('partials/icon', { n: 'users' }) %></span>Active staff</div><div class="value"><%= stats.staff %></div><div class="sub">accounts</div></a>
+</div>
+<% } %>
+
+<div class="dash <%= approverView ? 'dash-admin' : 'dash-staff' %>">
+  <% if (approverView) { %>
+  <div class="card span-2">
+    <div class="card-head"><h2><%= can('viewAll') ? 'Waiting for approval' : 'Waiting for your approval' %></h2><span class="muted small"><%= pending.some(p => p.can_approve) ? 'Approve here, or open to review' : 'View only' %></span></div>
+    <% if (!pending.length) { %><div class="empty"><%- include('partials/icon', { n: 'check' }) %>All caught up — nothing pending.</div><% } else { %>
+    <div class="scroll-y"><table class="tbl">
+      <thead><tr><th>Staff</th><th>Request</th><th>Amount / Days</th><th class="right">Action</th></tr></thead>
+      <tbody>
+      <% pending.forEach(function(p){ const href = (p.kind === 'leave' ? '/leaves/' : '/claims/') + p.id; %>
+        <tr class="click row-pending" data-href="<%= href %>">
+          <td class="nowrap"><div class="person"><span class="avatar sm"><%= ini(p.name) %></span><%= p.name %></div></td>
+          <td><span class="req-ico <%= p.kind === 'leave' ? 'lv' : 'cl' %> inl"><%- include('partials/icon', { n: p.kind === 'leave' ? 'leave' : 'receipt' }) %></span><b><%= p.label %></b><div class="small muted"><%= p.kind === 'leave' ? range(p.d1, p.d2) : 'Spent ' + u.fmtDate(p.d1) %></div></td>
+          <td class="nowrap"><%= p.kind === 'leave' ? p.days + ' day' + (p.days === 1 ? '' : 's') : u.money(p.amount_cents) %></td>
+          <td class="right nowrap">
+            <% if (p.can_approve) { %>
+              <form class="inline" method="post" action="<%= href %>/approve" data-confirm="Approve <%= p.name %>’s <%= p.kind === 'leave' ? p.label + ' (' + range(p.d1, p.d2) + ')' : p.label + ' claim of ' + u.money(p.amount_cents) %>? They will be notified." data-confirm-ok="Approve" data-confirm-tone="success"><%- include('partials/csrf') %><input type="hidden" name="back" value="dashboard"><button class="btn sm success" type="submit"><%- include('partials/icon', { n: 'check' }) %> Approve</button></form>
+              <a class="btn sm" href="<%= href %>">Review</a>
+            <% } else { %><a class="btn sm" href="<%= href %>">View</a><% } %>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody></table></div>
+    <% } %>
+  </div>
+  <% } else { %>
+  <div class="card span-2">
+    <div class="card-head"><h2>My leave balance · <%= today.slice(0,4) %></h2><a href="/profile">All balances →</a></div>
+    <div class="scroll-y"><div class="mini-bal">
+      <% balances.forEach(function(b){ const pctU = Math.min(100, b.used / b.entitled * 100), pctP = Math.min(100 - pctU, b.pending / b.entitled * 100); %>
+      <div class="balance">
+        <div class="top"><span class="name"><%= b.type.name %></span><span class="num"><%= b.remaining %><small> / <%= b.entitled %></small></span></div>
+        <div class="bar"><i style="width:<%= pctU %>%;background:<%= b.type.color %>"></i><i class="pend" style="width:<%= pctP %>%;background:<%= b.type.color %>"></i></div>
+        <div class="small muted"><%= b.used %> used<%= b.pending ? ` · ${b.pending} pending` : '' %></div>
+      </div>
+      <% }) %>
+    </div></div>
+  </div>
+  <% } %>
+
+  <div class="card">
+    <div class="card-head"><h3>Who’s away · next 2 weeks</h3><a href="/calendar">Calendar</a></div>
+    <% if (!onLeave.length) { %><div class="empty"><%- include('partials/icon', { n: 'users' }) %>Everyone’s in.</div><% } else { %>
+    <ul class="list scroll-y"><% onLeave.forEach(function(l){ %>
+      <li><span class="avatar sm"><%= ini(l.name) %></span><div class="grow"><div class="t"><%= l.name %></div><div class="s"><span class="tag"><i style="background:<%= l.color %>"></i><%= l.type_name %></span> · <%= range(l.start_date, l.end_date) %></div></div></li>
+    <% }) %></ul><% } %>
+  </div>
+
+  <% if (approverView) { %>
+  <div class="card">
+    <div class="card-head"><h3>My leave balance</h3><a href="/profile">All →</a></div>
+    <div class="scroll-y">
+      <% balances.forEach(function(b){ const pctU = Math.min(100, b.used / b.entitled * 100), pctP = Math.min(100 - pctU, b.pending / b.entitled * 100); %>
+      <div class="balance">
+        <div class="top"><span class="name"><%= b.type.name %></span><span class="num"><%= b.remaining %><small> / <%= b.entitled %></small></span></div>
+        <div class="bar"><i style="width:<%= pctU %>%;background:<%= b.type.color %>"></i><i class="pend" style="width:<%= pctP %>%;background:<%= b.type.color %>"></i></div>
+      </div>
+      <% }) %>
+    </div>
+  </div>
+  <% } %>
+
+  <div class="card <%= approverView ? '' : 'span-2' %>">
+    <div class="card-head"><h3>My recent requests</h3><span class="actions small"><a href="/leaves?scope=mine">Leave</a> · <a href="/claims?scope=mine">Claims</a></span></div>
+    <% if (!recent.length) { %><div class="empty"><%- include('partials/icon', { n: 'leave' }) %>No requests yet.</div><% } else { %>
+    <ul class="list scroll-y"><% recent.forEach(function(r){ %>
+      <li class="<%= r.status === 'pending' ? 'row-pending' : '' %>"><span class="req-ico <%= r.kind === 'leave' ? 'lv' : 'cl' %>"><%- include('partials/icon', { n: r.kind === 'leave' ? 'leave' : 'receipt' }) %></span>
+        <div class="grow"><a class="t" href="/<%= r.kind === 'leave' ? 'leaves' : 'claims' %>/<%= r.id %>"><%= r.title %></a><div class="s"><%= r.sub %></div></div><%- include('partials/status', { s: r.status }) %></li>
+    <% }) %></ul><% } %>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h3>Upcoming public holidays</h3><span class="small muted">Kuala Lumpur</span></div>
+    <% if (!holidays.length) { %><div class="empty">No upcoming holidays loaded.</div><% } else { %>
+    <ul class="list scroll-y"><% holidays.forEach(function(h){ const d = new Date(h.date + 'T00:00:00Z'); %>
+      <li><div class="datebox"><b><%= d.getUTCDate() %></b><span><%= d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }) %></span></div><div class="grow"><div class="t"><%= h.name %></div><div class="s"><%= d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }) %></div></div></li>
+    <% }) %></ul><% } %>
+  </div>
+</div>
+</div>
+<%- include('partials/foot') %>

@@ -1,0 +1,55 @@
+<%- include('../partials/head') %>
+<div class="fit-page">
+<% const range = (a, b) => a === b ? u.fmtDate(a) : `${u.fmtDate(a)} – ${u.fmtDate(b)}`; %>
+<div class="page-head">
+  <div><h1>Leave</h1><p><%= scope === 'team' ? 'Requests from people you approve for.' : all ? 'All staff leave requests.' : 'Your leave requests and balances.' %></p></div>
+  <div class="actions">
+    <% if (can('viewAll') || isLeaveApprover) { %>
+      <nav class="seg tabs">
+        <% if (can('viewAll')) { %><a href="/leaves" class="<%= scope === 'all' ? 'on' : '' %>">All staff</a><% } %>
+        <% if (isLeaveApprover) { %><a href="/leaves?scope=team" class="<%= scope === 'team' ? 'on' : '' %>">To approve<% if (pendingLeaves && !can('viewAll')) { %> <span class="tab-count"><%= pendingLeaves %></span><% } %></a><% } %>
+        <a href="/leaves?scope=mine" class="<%= scope === 'mine' ? 'on' : '' %>">Mine</a>
+      </nav>
+
+      <% if (all) { %><a class="btn" href="/leaves/export.csv?<%= new URLSearchParams(Object.entries(filters).filter(([k,v]) => v && k !== 'scope')).toString() %>"><%- include('../partials/icon', { n: 'download' }) %> Export CSV</a><% } %>
+    <% } %>
+    <a class="btn primary" href="/leaves/new"><%- include('../partials/icon', { n: 'plus' }) %> Apply leave</a>
+  </div>
+</div>
+
+<% if (scope === 'mine') { %>
+<div class="grid g-4" style="margin-bottom:20px">
+  <% balances.filter(b => b.entitled !== null).slice(0, 4).forEach(function(b){ %>
+  <div class="card balance"><div class="top"><span class="name"><%= b.type.name %></span></div>
+    <div class="num"><%= b.remaining %><small> / <%= b.entitled %> days left</small></div>
+    <div class="bar"><i style="width:<%= Math.min(100, b.used / b.entitled * 100) %>%;background:<%= b.type.color %>"></i><i class="pend" style="width:<%= Math.min(100, b.pending / b.entitled * 100) %>%;background:<%= b.type.color %>"></i></div>
+  </div>
+  <% }) %>
+</div>
+<% } %>
+
+<div class="card fill">
+  <form class="filters" method="get" data-autosubmit><% if (scope !== 'all') { %><input type="hidden" name="scope" value="<%= scope %>"><% } %>
+    <% if (all) { %>
+      <select class="input" name="user" aria-label="Staff"><option value="">All staff</option><% users.forEach(function(x){ %><option value="<%= x.id %>" <%= String(filters.user) === String(x.id) ? 'selected' : '' %>><%= x.name %></option><% }) %></select>
+    <% } %>
+    <select class="input" name="status" aria-label="Status"><option value="">Any status</option><% ['pending','approved','rejected','cancelled'].forEach(function(s){ %><option value="<%= s %>" <%= filters.status === s ? 'selected' : '' %>><%= s[0].toUpperCase() + s.slice(1) %></option><% }) %></select>
+    <select class="input" name="year" aria-label="Year"><option value="">Any year</option><% for (let y = Number(u.todayKL().slice(0,4)) + 1; y >= 2025; y--) { %><option <%= String(filters.year) === String(y) ? 'selected' : '' %>><%= y %></option><% } %></select>
+    <noscript><button class="btn sm">Filter</button></noscript>
+  </form>
+  <% if (!leaves.length) { %><div class="empty"><%- include('../partials/icon', { n: 'leave' }) %>No leave requests found.</div><% } else { %>
+  <div class="table-wrap scroll-y"><table class="tbl">
+    <thead><tr><% if (scope !== 'mine') { %><th>Staff</th><% } %><th>Type</th><th>Dates</th><th class="right">Days</th><th>Status</th><th>Applied</th></tr></thead>
+    <tbody><% leaves.forEach(function(l){ %>
+      <tr class="click <%= l.status === 'pending' ? 'row-pending' : '' %>" data-href="/leaves/<%= l.id %>">
+        <% if (scope !== 'mine') { %><td><div class="person"><span class="avatar sm"><%= l.user_name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase() %></span><%= l.user_name %></div></td><% } %>
+        <td><span class="tag"><i style="background:<%= l.color %>"></i><%= l.type_name %></span></td>
+        <td class="nowrap"><a href="/leaves/<%= l.id %>"><%= range(l.start_date, l.end_date) %></a><%= l.half_day ? ` (${l.half_day})` : '' %></td>
+        <td class="right"><%= l.days %></td>
+        <td><%- include('../partials/status', { s: l.status }) %></td>
+        <td class="small muted nowrap"><%= u.fmtDateTime(l.created_at) %></td>
+      </tr>
+    <% }) %></tbody></table></div><% } %>
+</div>
+</div>
+<%- include('../partials/foot') %>

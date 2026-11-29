@@ -1,0 +1,18 @@
+<div class="card card-pad" id="documents">
+  <h3>Signed application form</h3>
+  <% if (!docs.length) { %><p class="small muted" style="margin:8px 0 0">No signed form uploaded yet.</p><% } else { %>
+  <ul class="list doc-list"><% docs.forEach(function(d){ const ext = d.filename.split('.').pop().toUpperCase(); %>
+    <li><span class="doc-ext <%= ext.toLowerCase() %>"><%= ext %></span>
+      <div class="grow"><a class="t" href="/admin/documents/file/<%= d.id %>" target="_blank" rel="noopener"><%= d.filename %></a>
+        <div class="s"><%= u.fmtDateTime(d.created_at) %> · <%= Math.max(1, Math.round(d.size / 1024)) %> KB<%= d.uploader ? ' · by ' + d.uploader : '' %><%= d.note ? ' · ' + d.note : '' %></div></div>
+      <a class="btn ghost sm" href="/admin/documents/file/<%= d.id %>?download=1" aria-label="Download <%= d.filename %>"><%- include('icon', { n: 'download' }) %></a>
+      <% if (can('manage')) { %><form method="post" action="/admin/documents/file/<%= d.id %>/delete" data-confirm="Delete <%= d.filename %>? This cannot be undone." data-confirm-ok="Delete" data-confirm-tone="danger"><%- include('csrf') %><input type="hidden" name="back" value="<%= back %>"><button class="btn ghost sm" type="submit" aria-label="Delete <%= d.filename %>"><%- include('icon', { n: 'trash' }) %></button></form><% } %>
+    </li><% }) %></ul><% } %>
+  <% if (can('manage')) { %>
+  <form class="form mt" method="post" action="/admin/documents/staff/<%= s.id %>" enctype="multipart/form-data" data-confirm="Upload this file as <%= s.name %>’s signed application form?" data-confirm-ok="Upload">
+    <%- include('csrf') %><input type="hidden" name="back" value="<%= back %>">
+    <label class="filebox"><%- include('icon', { n: 'file' }) %><div data-file-label>Signed form: PDF, Word or photo · max 4 MB</div><input type="file" name="file" required accept=".pdf,.docx,.jpg,.jpeg,.png,.webp,application/pdf,image/*,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
+    <input class="input" name="note" maxlength="200" placeholder="Note (optional), e.g. Signed on 1 Dec 2026">
+    <button class="btn primary sm" type="submit"><%- include('icon', { n: 'plus' }) %> Upload signed form</button>
+  </form><% } %>
+</div>

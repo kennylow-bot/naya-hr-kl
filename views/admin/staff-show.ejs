@@ -1,0 +1,69 @@
+<%- include('../partials/head') %>
+<% const locked = s.locked_until && new Date(s.locked_until + 'Z') > new Date(); const isOwnerAcct = s.role === 'owner'; %>
+<div class="page-head">
+  <div style="display:flex;gap:16px;align-items:center"><span class="avatar lg"><%= s.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase() %></span>
+    <div><a class="small" href="/admin/staff">← Staff</a><h1><%= s.name %></h1><p><%= s.email %> · <span class="role <%= s.role %>"><%= ROLES[s.role].label %></span></p></div></div>
+  <% if (can('manage') && (!isOwnerAcct || s.id === user.id)) { %><a class="btn" href="/admin/staff/<%= s.id %>/edit"><%- include('../partials/icon', { n: 'edit' }) %> Edit details</a><% } %>
+</div>
+<% if (resetCreds) { %>
+<div class="cred"><h2>Password reset</h2><p class="muted">Share this new temporary password privately. It is shown only once.</p>
+  <code><%= resetCreds.password %></code> <button type="button" class="btn sm on-dark" data-copy="<%= resetCreds.password %>">Copy</button>
+  <% if (resetCreds.emailed) { %><p class="small muted mt">✓ Also emailed to <%= s.email %>.</p><% } %></div>
+<% } %>
+<% if (!s.is_active) { %><div class="alert warn"><%- include('../partials/icon', { n: 'alert' }) %><span>This account is deactivated and cannot sign in.</span></div><% } %>
+<% if (locked) { %><div class="alert error"><%- include('../partials/icon', { n: 'lock' }) %><span>Locked after too many failed sign-ins until <%= u.fmtDateTime(s.locked_until) %>.</span></div><% } %>
+
+<div class="grid g-main">
+  <div class="grid" style="align-content:start">
+    <div class="card">
+      <div class="card-head"><h2>Leave entitlements · <%= year %> <a class="small" style="font-weight:500" href="/admin/entitlements?year=<%= year %>">All staff →</a></h2>
+        <form method="get" class="actions"><select class="input" name="year" style="height:34px;width:auto" aria-label="Year"><% for (let y = Number(u.todayKL().slice(0,4)) + 1; y >= Number(u.todayKL().slice(0,4)) - 2; y--) { %><option <%= y === year ? 'selected' : '' %>><%= y %></option><% } %></select><button class="btn sm">Go</button></form></div>
+      <form method="post" action="/admin/staff/<%= s.id %>/entitlements" data-confirm="Save leave entitlements for <%= s.name %> (<%= year %>)?" data-confirm-ok="Save">
+        <%- include('../partials/csrf') %><input type="hidden" name="year" value="<%= year %>">
+        <div class="table-wrap"><table class="tbl">
+          <thead><tr><th>Type</th><th class="right">Entitled</th><th class="right">Used</th><th class="right">Pending</th><th class="right">Left</th><% if (can('manage')) { %><th>Override</th><% } %></tr></thead>
+          <tbody><% ent.forEach(function(e, i){ const b = balances[i]; %>
+            <tr><td><span class="tag"><i style="background:<%= e.t.color %>"></i><%= e.t.name %></span><% if (e.t.rule && !e.override) { %><div class="small faint">auto · <%= service %> yr<%= service === 1 ? '' : 's' %> service</div><% } %></td>
+              <td class="right"><%= e.days === null ? 'No limit' : e.days %></td><td class="right"><%= b.used %></td><td class="right"><%= b.pending %></td><td class="right"><b><%= b.remaining === null ? '—' : b.remaining %></b></td>
+              <% if (can('manage')) { %><td><input class="input" style="height:34px;width:90px" name="t_<%= e.t.id %>" value="<%= e.override ? e.override.days : '' %>" placeholder="default" inputmode="decimal" aria-label="Override days for <%= e.t.name %>"></td><% } %></tr>
+          <% }) %></tbody></table></div>
+        <% if (can('manage')) { %><div class="card-pad" style="padding-top:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">Leave override blank to use the default. Use whole or half days.</span><button class="btn primary sm" type="submit">Save entitlements</button></div><% } %>
+      </form>
+    </div>
+    <div class="grid g-2">
+      <div class="card"><div class="card-head"><h3>Recent leave</h3><a href="/leaves?scope=all&user=<%= s.id %>">All</a></div>
+        <% if (!leaves.length) { %><div class="empty small">None yet.</div><% } else { %><ul class="list"><% leaves.slice(0,6).forEach(function(l){ %>
+          <li class="<%= l.status === 'pending' ? 'row-pending' : '' %>"><div class="grow"><a class="t" href="/leaves/<%= l.id %>"><%= l.type_name %></a><div class="s"><%= u.fmtDate(l.start_date) %><%= l.end_date !== l.start_date ? ' – ' + u.fmtDate(l.end_date) : '' %></div></div><%- include('../partials/status', { s: l.status }) %></li><% }) %></ul><% } %></div>
+      <div class="card"><div class="card-head"><h3>Recent claims</h3><a href="/claims?scope=all&user=<%= s.id %>">All</a></div>
+        <% if (!claims.length) { %><div class="empty small">None yet.</div><% } else { %><ul class="list"><% claims.slice(0,6).forEach(function(c){ %>
+          <li class="<%= c.status === 'pending' ? 'row-pending' : '' %>"><div class="grow"><a class="t" href="/claims/<%= c.id %>"><%= u.money(c.amount_cents) %></a><div class="s"><%= c.type_name %></div></div><%- include('../partials/status', { s: c.status }) %></li><% }) %></ul><% } %></div>
+    </div>
+  </div>
+  <div class="grid" style="align-content:start">
+    <div class="card card-pad"><h3>Details</h3>
+      <dl class="dl mt">
+        <dt>Position</dt><dd><%= s.position || '—' %></dd><dt>Department</dt><dd><%= s.department || '—' %></dd>
+        <dt>Joined</dt><dd><%= s.join_date ? u.fmtDate(s.join_date) : '—' %></dd>
+        <dt>Last sign-in</dt><dd><%= u.fmtDateTime(s.last_login_at) || 'Never' %></dd>
+        <dt>Leave approver</dt><dd><%= apr && apr.leave_name || 'System owner only' %></dd>
+        <dt>Claims approver</dt><dd><%= apr && apr.claim_name || 'System owner only' %> <a class="small" href="/admin/approvers">Change</a></dd>
+        <dt>Password</dt><dd><%= s.must_change_password ? 'Temporary (not yet changed)' : 'Set by user' %></dd>
+      </dl></div>
+    <% if (s.role !== 'owner') { %><%- include('../partials/staff-docs', { s, docs, back: 'staff' }) %><% } %>
+    <% if (can('manage') && !isOwnerAcct) { %>
+    <div class="card card-pad"><h3>Account access</h3>
+      <form class="form mt" method="post" action="/admin/staff/<%= s.id %>/reset" data-confirm="Generate a new temporary password for <%= s.name %>? Their current password will stop working." data-confirm-ok="Reset password" data-confirm-tone="danger">
+        <%- include('../partials/csrf') %><label class="check"><input type="checkbox" name="send_email" value="1"><span>Also email it to them</span></label>
+        <button class="btn" type="submit"><%- include('../partials/icon', { n: 'key' }) %> Reset password</button></form>
+      <div class="actions mt">
+        <% if (locked) { %><form method="post" action="/admin/staff/<%= s.id %>/unlock" data-confirm="Unlock <%= s.name %>’s account now?" data-confirm-ok="Unlock"><%- include('../partials/csrf') %><button class="btn sm" type="submit"><%- include('../partials/icon', { n: 'lock' }) %> Unlock</button></form><% } %>
+        <form method="post" action="/admin/staff/<%= s.id %>/toggle" data-confirm="<%= s.is_active ? 'Deactivate ' + s.name + '? They will not be able to sign in.' : 'Re-activate ' + s.name + '?' %>" data-confirm-ok="<%= s.is_active ? 'Deactivate' : 'Re-activate' %>" data-confirm-tone="<%= s.is_active ? 'danger' : 'primary' %>"><%- include('../partials/csrf') %><button class="btn sm <%= s.is_active ? 'danger' : '' %>" type="submit"><%= s.is_active ? 'Deactivate account' : 'Re-activate account' %></button></form>
+      </div></div>
+    <div class="card card-pad danger-zone"><h3>Delete permanently</h3><p class="small muted">Removes this person and all their leave, claims and notifications. Consider deactivating instead to keep records.</p>
+      <form class="form" method="post" action="/admin/staff/<%= s.id %>/delete" data-confirm="This permanently deletes <%= s.name %> and all their leave, claims and notifications. This cannot be undone." data-confirm-ok="Delete permanently" data-confirm-tone="danger">
+        <%- include('../partials/csrf') %><input class="input" name="confirm_email" placeholder="Type <%= s.email %> to confirm" autocomplete="off">
+        <button class="btn danger solid sm" type="submit"><%- include('../partials/icon', { n: 'trash' }) %> Delete user</button></form></div>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/foot') %>

@@ -5,7 +5,7 @@ It is built with Node.js, Express and SQLite: one small server, one database fil
 
 ## Quick start (on your computer)
 
-1. Install **Node.js 22.13 or newer** (https://nodejs.org, pick the LTS version).
+1. Install **Node.js 22** (https://nodejs.org, pick the LTS version).
 2. In this folder, run:
    ```bash
    npm install
@@ -81,28 +81,44 @@ Fill in the SMTP lines in `.env`. While `SMTP_HOST` is empty, emails are written
 | Password policy | **10+ characters**, upper + lower + number, must not contain the email name | Above NIST SP 800-63B's 8-character minimum, because these accounts hold personal and pay data. |
 | Forced change of temporary passwords | Required before any other page works. Temporary passwords expire after **7 days** (`TEMP_PASSWORD_DAYS`). | Company choice: long enough for someone on leave to receive it, short enough to limit an unused password lying around. |
 | Account lockout | **5** failed attempts → locked for **15 minutes** | Follows OWASP Authentication Cheat Sheet guidance on throttling. The owner can unlock early. |
-| Rate limit on sign-in | **20** attempts per 15 minutes per IP address | Stops password-guessing scripts that spread attempts across many accounts. |
+| Rate limit on sign-in | **20** attempts per 15 minutes per IP address | Stops password-guessing scripts that spread attempts across many accounts. On Vercel each server copy counts separately; the per-account lockout is stored in the database and always applies. |
 | Sessions | Stored in SQLite. Cookie is HttpOnly, SameSite=Lax, Secure in production. Expires after **8 hours** (`SESSION_HOURS`). The session ID is regenerated at sign-in. | 8 hours is one working day. A new session ID at sign-in prevents session fixation. |
 | Sign-out everywhere | Changing or resetting a password ends that user's sessions on every device. So does deactivating an account. | |
 | CSRF protection | A secret per-session token is checked on every form submission | |
 | Security headers | Helmet: strict Content-Security-Policy (no inline scripts, no third-party resources), clickjacking protection, nosniff, HSTS in production | |
-| File uploads | Max **5 MB**. File type is checked from the file's actual bytes (only PDF, JPG, PNG and WEBP pass). Files get random names, are stored outside the public folder, and are served only to the owner of the claim, the owner and super admins. | 5 MB comfortably fits a phone photo of a receipt. |
+| File uploads | Max **4 MB**. File type is checked from the file's actual bytes (only PDF, JPG, PNG and WEBP pass). Receipts are stored in the database and served only to the owner of the claim, the owner and super admins. | Kept under Vercel's 4.5 MB request limit. |
 | Data access | Every query is parameterised (no SQL injection). Every page checks ownership or role on the server. | |
 | Audit log | Records sign-ins, failed sign-ins, approvals, edits, deletions and exports, with IP address | |
 | No user enumeration | The same error message, and the same response time, whether the email exists or not | |
 
-## Deploying for the team
+## Deploying on Vercel (with a Turso database)
 
-You need a server with HTTPS and a **persistent disk** for the `data/` and `uploads/` folders. Some options:
+Vercel doesn't keep files on its servers, so the data lives in **Turso**, a hosted SQLite database you can add from inside Vercel.
 
-- **A small VPS** (e.g. DigitalOcean, AWS Lightsail, or a Malaysian host): install Node 22, run with `pm2 start src/server.js --name naya-hr`, and put Nginx or Caddy in front for HTTPS.
-- **Docker**: use the included `Dockerfile`. Mount volumes at `/app/data` and `/app/uploads`.
-- **Render / Railway / Fly.io**: attach a persistent volume. Without one, the database is wiped on every deploy.
+1. Push this folder to a **private GitHub repository**.
+2. On vercel.com: **Add New → Project →** import the repository → **Deploy**. Vercel detects Express automatically, so leave the build settings as they are.
+3. In the project: **Storage → Create Database → Turso** (Marketplace), and connect it to this project. This adds `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for you. If you create the database on turso.tech instead, add those two variables yourself. Pick the Singapore region if you're offered one.
+4. In **Settings → Environment Variables**, add:
+   - `SESSION_SECRET`: a long random string (at least 32 characters)
+   - `OWNER_INITIAL_PASSWORD`: your first password for kennylow@naya.asia
+   - Optional: `APP_URL=https://hr.naya.asia` once you add your domain, plus the SMTP variables below
+5. **Deployments → ⋯ → Redeploy** so the new variables are used. Open the site and sign in as kennylow@naya.asia.
+6. Your own domain: **Settings → Domains → Add** `hr.naya.asia`, then add the DNS record Vercel shows at your domain provider.
 
-Production checklist:
-1. `NODE_ENV=production`, a long random `SESSION_SECRET`, `TRUST_PROXY=true` if behind a proxy, and `APP_URL` set to the real https URL.
-2. Configure SMTP and send yourself a test by creating a staff account.
-3. **Back up** `data/naya-hr.db` and the `uploads/` folder every day, for example with a nightly copy to Google Drive or S3. That's the whole system.
+Vercel notes:
+- The free Hobby plan is for non-commercial use only, so a company needs **Vercel Pro**.
+- Vercel caps a request at 4.5 MB, so receipt uploads are limited to **4 MB**.
+- Receipts are stored inside the database.
+- If you edit anything in `views/`, run `npm run build` before you commit. This regenerates `src/views.generated.js`, the file the app actually reads templates from.
+
+## Deploying on Render or your own server
+
+No database service is needed: leave the `TURSO_*` variables empty and the app uses a local SQLite file at `DB_PATH`. Use the included `render.yaml` (Render → New → Blueprint), or run `npm start` behind Nginx or Caddy on any VPS. Keep the `data/` folder on a persistent disk.
+
+Production checklist (any host):
+1. A long random `SESSION_SECRET`, and HTTPS.
+2. Configure SMTP and check that the welcome email arrives.
+3. **Back up** the database regularly. On Turso, use its point-in-time restore. On a server, copy `data/naya-hr.db`.
 
 ## Project layout
 
@@ -112,6 +128,8 @@ src/security.js       roles, CSRF, auth guards, password policy, audit
 src/routes/           auth, dashboard, leaves, claims, calendar, notifications, admin
 src/notify.js         email (SMTP) + in-app notifications
 src/seed.js           first-run data: owner, leave types, claim types, KL holidays
+src/db.js             database (Turso when TURSO_DATABASE_URL is set, otherwise a local SQLite file)
+src/render.js         renders templates from src/views.generated.js (built by scripts/bundle-views.js)
 views/                EJS templates
 public/               CSS, JS, logo assets
 ```

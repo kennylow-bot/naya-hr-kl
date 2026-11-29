@@ -1,0 +1,55 @@
+<%- include('../partials/head') %>
+<% const mine = l.user_id === user.id; %>
+<div class="page-head">
+  <div><a href="/leaves" class="small">← Back to leave</a><h1 style="margin-top:6px"><%= l.type_name %></h1><p><%= mine ? 'Your request' : l.user_name %> · #<%= l.id %></p></div>
+  <%- include('../partials/status', { s: l.status }) %>
+</div>
+<div class="grid g-main">
+  <div class="grid" style="align-content:start">
+  <div class="card card-pad">
+    <dl class="dl">
+      <dt>Staff</dt><dd><%= l.user_name %> <span class="faint small"><%= l.user_email %></span></dd>
+      <dt>Type</dt><dd><span class="tag"><i style="background:<%= l.color %>"></i><%= l.type_name %></span></dd>
+      <dt>Dates</dt><dd><%= u.fmtDate(l.start_date) %><%= l.end_date !== l.start_date ? ' – ' + u.fmtDate(l.end_date) : '' %><%= l.half_day ? ` · Half day (${l.half_day})` : '' %></dd>
+      <dt>Working days</dt><dd><%= l.days %></dd>
+      <dt>Reason</dt><dd><%= l.reason || '—' %></dd>
+      <% if (l.decided_at) { %><dt>Decision</dt><dd><%= l.status %> by <%= l.decider_name || 'a removed user' %> · <%= u.fmtDateTime(l.decided_at) %><% if (l.decision_note) { %><div class="muted" style="font-weight:400">“<%= l.decision_note %>”</div><% } %></dd><% } %>
+    </dl>
+    <% if (mine && l.status === 'pending') { %>
+      <form class="mt" method="post" action="/leaves/<%= l.id %>/cancel" data-confirm="Cancel this leave request? This cannot be undone." data-confirm-ok="Cancel leave request" data-confirm-tone="danger"><%- include('../partials/csrf') %><button class="btn danger" type="submit"><%- include('../partials/icon', { n: 'x' }) %> Cancel request</button></form>
+    <% } %>
+  </div>
+    <div class="card card-pad">
+      <h3>Timeline</h3>
+      <ul class="timeline mt">
+        <li><b>Submitted</b><div class="small muted"><%= u.fmtDateTime(l.created_at) %></div></li>
+        <% if (l.decided_at) { %><li><b style="text-transform:capitalize"><%= l.status %></b><div class="small muted"><%= u.fmtDateTime(l.decided_at) %></div></li><% } %>
+      </ul>
+    </div>
+  </div>
+  <div class="grid" style="align-content:start">
+    <% if (l.canDecide && l.status === 'pending') { %>
+    <div class="card card-pad">
+      <h3>Your decision</h3>
+      <form method="post" class="form mt" action="/leaves/<%= l.id %>/approve">
+        <%- include('../partials/csrf') %>
+        <div class="field"><label for="note">Note to <%= l.user_name.split(' ')[0] %> <span class="faint">(required to reject)</span></label><textarea class="input" id="note" name="note" maxlength="500"></textarea></div>
+        <div class="actions"><button class="btn success" type="submit" data-confirm="Approve this leave request for <%= l.user_name %>? They will be notified by email and in the app." data-confirm-ok="Approve" data-confirm-tone="success"><%- include('../partials/icon', { n: 'check' }) %> Approve</button>
+          <button class="btn danger" type="submit" formaction="/leaves/<%= l.id %>/reject" data-require="note" data-require-msg="Please write a reason in the note box before rejecting." data-confirm="Reject this leave request for <%= l.user_name %>? They will be notified with your note." data-confirm-ok="Reject" data-confirm-tone="danger"><%- include('../partials/icon', { n: 'x' }) %> Reject</button></div>
+      </form>
+    </div>
+    <% } else if (l.status === 'pending') { %>
+      <div class="alert info"><%- include('../partials/icon', { n: 'info' }) %><span>Waiting for <%= l.approver_name ? l.approver_name + ' or ' : '' %>the system owner to review<%= l.user_id === user.id ? '. You’ll be notified when it’s decided.' : '. You have view-only access to this request.' %></span></div>
+    <% } %>
+    <% if (can('manage')) { %>
+    <div class="card card-pad danger-zone">
+      <h3>Owner actions</h3>
+      <div class="actions mt">
+        <% if (l.status === 'approved') { %><form method="post" action="/leaves/<%= l.id %>/revoke" data-confirm="Revoke this approved leave? The staff member will be notified." data-confirm-ok="Revoke" data-confirm-tone="danger"><%- include('../partials/csrf') %><button class="btn danger sm" type="submit">Revoke approval</button></form><% } %>
+        <form method="post" action="/leaves/<%= l.id %>/delete" data-confirm="Permanently delete this leave record? This cannot be undone." data-confirm-ok="Delete" data-confirm-tone="danger"><%- include('../partials/csrf') %><button class="btn danger sm" type="submit"><%- include('../partials/icon', { n: 'trash' }) %> Delete</button></form>
+      </div>
+    </div>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/foot') %>

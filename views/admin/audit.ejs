@@ -1,0 +1,15 @@
+<%- include('../partials/head') %>
+<div class="fit-page">
+<div class="page-head"><div><h1>Audit log</h1><p>Every sign-in, approval and change, newest first.</p></div></div>
+<div class="card fill"><div class="table-wrap scroll-y"><table class="tbl">
+  <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Details</th><th>IP</th></tr></thead>
+  <tbody><% rows.forEach(function(r){ %>
+    <tr><td class="nowrap small"><%= u.fmtDateTime(r.created_at) %></td><td class="small"><%= r.user_email || '—' %></td>
+      <td><code class="small"><%= r.action %></code></td><td class="small muted"><%= r.details %></td><td class="small faint"><%= r.ip %></td></tr>
+  <% }) %></tbody></table></div>
+  <div class="card-pad actions" style="padding-top:12px">
+    <% if (page > 1) { %><a class="btn sm" href="?page=<%= page - 1 %>">← Newer</a><% } %>
+    <% if (more) { %><a class="btn sm" href="?page=<%= page + 1 %>">Older →</a><% } %>
+  </div></div>
+</div>
+<%- include('../partials/foot') %>

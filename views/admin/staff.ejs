@@ -1,0 +1,28 @@
+<%- include('../partials/head') %>
+<div class="fit-page">
+<div class="page-head"><div><h1>Staff</h1><p>Everyone with access to Naya HR.</p></div>
+  <% if (can('manage')) { %><a class="btn primary" href="/admin/staff/new"><%- include('../partials/icon', { n: 'plus' }) %> Add staff</a><% } %></div>
+<% if (created) { %>
+<div class="cred">
+  <h2>Account created for <%= created.name %></h2>
+  <p class="muted">Share these sign-in details with them privately. The temporary password is shown only once and expires in <%= created.days %> days. They’ll set their own password at first sign-in.</p>
+  <div class="grid g-2 mt">
+    <div><div class="small muted">Login email</div><code><%= created.email %></code></div>
+    <div><div class="small muted">Temporary password</div><code><%= created.password %></code> <button type="button" class="btn sm on-dark" data-copy="Naya HR sign-in&#10;Email: <%= created.email %>&#10;Temporary password: <%= created.password %>&#10;Sign in at: <%= locals.appUrl || '' %>/login">Copy details</button></div>
+  </div>
+  <% if (created.emailed) { %><p class="small muted mt">✓ A welcome email with these details was also sent<%= smtpOn ? '' : ' (SMTP not configured, so it was written to data/outbox.log)' %>.</p><% } %>
+</div>
+<% } %>
+<div class="card fill"><div class="table-wrap scroll-y"><table class="tbl">
+  <thead><tr><th>Name</th><th>Role</th><th>Position</th><th>Status</th><th>Last sign-in</th></tr></thead>
+  <tbody><% staff.forEach(function(s){ const locked = s.locked_until && new Date(s.locked_until + 'Z') > new Date(); %>
+    <tr class="click" data-href="/admin/staff/<%= s.id %>">
+      <td><div class="person"><span class="avatar sm"><%= s.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase() %></span><div><a href="/admin/staff/<%= s.id %>"><b><%= s.name %></b></a><div class="small muted"><%= s.email %></div></div></div></td>
+      <td><span class="role <%= s.role %>"><%= ROLES[s.role].label %></span></td>
+      <td><%= s.position || '—' %><div class="small muted"><%= s.department %></div></td>
+      <td><% if (!s.is_active) { %><span class="pill cancelled">Deactivated</span><% } else if (locked) { %><span class="pill rejected">Locked</span><% } else if (s.must_change_password) { %><span class="pill pending">Invite pending</span><% } else if (s.on_leave) { %><span class="pill paid">On leave</span><% } else { %><span class="pill approved">Active</span><% } %></td>
+      <td class="small muted nowrap"><%= u.fmtDateTime(s.last_login_at) || 'Never' %></td>
+    </tr>
+  <% }) %></tbody></table></div></div>
+</div>
+<%- include('../partials/foot') %>

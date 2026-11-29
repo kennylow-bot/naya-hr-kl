@@ -1,0 +1,33 @@
+<%- include('../partials/head') %>
+<div class="page-head"><div><a class="small" href="/announcements">← Announcements</a><h1 style="margin-top:6px">New announcement</h1><p>Send news to everyone, or to one person.</p></div></div>
+<div class="grid g-main">
+  <div class="card card-pad">
+    <%- include('../partials/errors', { errors }) %>
+    <form class="form form-tight" method="post" action="/announcements" enctype="multipart/form-data" id="ann-form" data-confirm="Send this announcement now? Recipients will be notified straight away." data-confirm-ok="Send announcement">
+      <%- include('../partials/csrf') %>
+      <div class="field"><label for="title">Title <span class="req">*</span></label><input class="input" id="title" name="title" maxlength="150" required value="<%= form.title || '' %>" placeholder="e.g. Office closed on Christmas Eve afternoon"></div>
+      <div class="field"><label for="body">Message <span class="req">*</span></label><textarea class="input" id="body" name="body" maxlength="5000" required rows="4" placeholder="Write your announcement…"><%= form.body || '' %></textarea></div>
+      <div class="field"><label>Send to</label>
+        <div class="seg">
+          <label><input type="radio" name="audience" value="all" <%= form.audience !== 'user' ? 'checked' : '' %>><span>All users (<%= users.length %>)</span></label>
+          <label><input type="radio" name="audience" value="user" <%= form.audience === 'user' ? 'checked' : '' %>><span>One person</span></label>
+        </div></div>
+      <div class="field" id="target-wrap"><label for="target_user_id">Person</label>
+        <select class="input" id="target_user_id" name="target_user_id"><option value="">Choose…</option>
+          <% users.forEach(function(x){ %><option value="<%= x.id %>" <%= String(form.target_user_id) === String(x.id) ? 'selected' : '' %>><%= x.name %> · <%= ROLES[x.role].label %> · <%= x.email %></option><% }) %></select></div>
+      <div class="field"><label>Image <span class="faint">(optional)</span></label>
+        <label class="filebox"><%- include('../partials/icon', { n: 'image' }) %><div data-file-label>JPG, PNG, WEBP or GIF · max 4 MB</div><input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" id="ann-image"></label>
+        <img id="ann-preview" class="receipt-thumb ann-preview-small" alt="" hidden style="margin-top:12px;max-height:260px"></div>
+      <label class="check"><input type="checkbox" name="send_email" value="1" <%= form.send_email ? 'checked' : '' %>><span><b>Also send by email</b><br><span class="small muted">Everyone always gets an in-app notification. Tick this to email it too<%= locals.smtpOn === false ? '' : '' %>.</span></span></label>
+      <div class="actions"><button class="btn primary" type="submit"><%- include('../partials/icon', { n: 'megaphone' }) %> Send announcement</button><a class="btn ghost" href="/announcements">Cancel</a></div>
+    </form>
+  </div>
+  <div class="card card-pad"><h3>Good to know</h3>
+    <ul class="muted" style="padding-left:18px;margin:12px 0 0;line-height:1.8">
+      <li>"All users" includes super admins and staff.</li>
+      <li>Announcements appear on everyone’s dashboard and under Announcements.</li>
+      <li>One-person announcements are visible only to that person (plus you and super admins).</li>
+      <li>The image is shown in the app and inside the email.</li>
+    </ul></div>
+</div>
+<%- include('../partials/foot') %>

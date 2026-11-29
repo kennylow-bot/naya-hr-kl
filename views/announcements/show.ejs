@@ -1,0 +1,14 @@
+<%- include('../partials/head') %>
+<div class="page-head"><div><a class="small" href="<%= can('manage') ? '/announcements' : '/notifications' %>">← <%= can('manage') ? 'Announcements' : 'Notifications' %></a><h1 style="margin-top:6px"><%= a.title %></h1>
+  <p><%= u.fmtDateTime(a.created_at) %> · from <%= a.author_name || 'Naya HR' %><% if (can('viewAll')) { %> · <%= a.audience === 'all' ? 'sent to all users' : 'sent to ' + (a.target_name || 'a removed user') %><%= a.emailed ? ' · also emailed' : '' %><% } %></p></div></div>
+<div class="grid g-main">
+  <div class="card card-pad">
+    <div style="white-space:pre-wrap;line-height:1.7;font-size:15px"><%= a.body %></div>
+    <% if (a.has_image) { %><img class="receipt-thumb mt" src="/announcements/<%= a.id %>/image" alt="Image attached to <%= a.title %>"><% } %>
+  </div>
+  <% if (can('manage')) { %>
+  <div class="card card-pad danger-zone"><h3>Owner actions</h3><p class="small muted">Deleting removes it for everyone, including the related notifications. Emails already sent can’t be recalled.</p>
+    <form method="post" action="/announcements/<%= a.id %>/delete" data-confirm="Delete this announcement for everyone? This cannot be undone." data-confirm-ok="Delete" data-confirm-tone="danger"><%- include('../partials/csrf') %><button class="btn danger sm" type="submit"><%- include('../partials/icon', { n: 'trash' }) %> Delete announcement</button></form></div>
+  <% } %>
+</div>
+<%- include('../partials/foot') %>

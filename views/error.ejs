@@ -1,0 +1,8 @@
+<% if (locals.user && !user.must_change_password) { %><%- include('partials/head') %><% } else { %><%- include('partials/html-head') %><body><% } %>
+<div class="error-page"><div>
+  <div class="code"><%= status %></div>
+  <h2 class="mt"><%= status === 404 ? 'Page not found' : status === 403 ? 'Not allowed' : 'Something went wrong' %></h2>
+  <p class="muted"><%= message %></p>
+  <a class="btn primary mt" href="/">Back to dashboard</a>
+</div></div>
+<% if (locals.user && !user.must_change_password) { %><%- include('partials/foot') %><% } else { %></body></html><% } %>

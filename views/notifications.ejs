@@ -1,0 +1,38 @@
+<%- include('partials/head') %>
+<div class="fit-page">
+<%
+  const KIND = {
+    announcement: { icon: 'megaphone', label: 'Announcement', cls: 'k-ann' },
+    leave: { icon: 'leave', label: 'Leave', cls: 'k-leave' },
+    claim: { icon: 'receipt', label: 'Claim', cls: 'k-claim' },
+    general: { icon: 'bell', label: 'Update', cls: 'k-gen' },
+  };
+%>
+<div class="page-head"><div><h1>Notifications</h1><p>Announcements from Naya and updates on your leave and claims, all in one place.</p></div>
+  <div class="actions">
+    <nav class="seg tabs">
+      <a href="/notifications" class="<%= tab === 'all' ? 'on' : '' %>">All<% if (unread) { %> <span class="tab-count"><%= unread %></span><% } %></a>
+      <a href="?tab=announcements" class="<%= tab === 'announcements' ? 'on' : '' %>">Announcements<% if (unreadAnn) { %> <span class="tab-count"><%= unreadAnn %></span><% } %></a>
+      <a href="?tab=updates" class="<%= tab === 'updates' ? 'on' : '' %>">Leave &amp; claims<% if (unreadUpd) { %> <span class="tab-count"><%= unreadUpd %></span><% } %></a>
+    </nav>
+    <% if (unread) { %><form method="post" action="/notifications/read-all" data-confirm="Mark all notifications and announcements as read?" data-confirm-ok="Mark all read"><%- include('partials/csrf') %><button class="btn" type="submit"><%- include('partials/icon', { n: 'check' }) %> Mark all as read</button></form><% } %>
+  </div></div>
+<div class="card fill"><div class="scroll-y">
+  <% if (!items.length) { %><div class="empty"><%- include('partials/icon', { n: tab === 'announcements' ? 'megaphone' : 'bell' }) %><%= tab === 'announcements' ? 'No announcements yet.' : 'You’re all caught up.' %></div><% } else { items.forEach(function(n){ const k = KIND[n.kind]; %>
+    <form method="post" action="/notifications/<%= n.id %>/open"><%- include('partials/csrf') %>
+      <button type="submit" class="notif <%= n.is_read ? '' : 'unread' %> <%= k.cls %>">
+        <span class="ndot" aria-label="<%= n.is_read ? '' : 'Unread' %>"></span>
+        <span class="nicon"><%- include('partials/icon', { n: k.icon }) %></span>
+        <span class="grow" style="flex:1;min-width:0">
+          <span class="nkind"><%= k.label %></span>
+          <b class="ntitle"><%= n.kind === 'announcement' ? n.title.replace(/^📢\s*/, '') : n.title %></b>
+          <% if (n.body) { %><div class="muted small nbody"><%= n.body %></div><% } %>
+        </span>
+        <% if (n.has_image) { %><img class="nthumb" src="/announcements/<%= n.ann_id %>/image" alt=""><% } %>
+        <span class="small faint nowrap"><%= u.fmtDateTime(n.created_at) %></span>
+      </button>
+    </form>
+  <% }) } %>
+</div></div>
+</div>
+<%- include('partials/foot') %>
