@@ -157,6 +157,10 @@ CREATE TABLE IF NOT EXISTS staff_documents (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_staffdocs_user ON staff_documents(user_id);
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT
+);
 CREATE TABLE IF NOT EXISTS sessions (
   sid TEXT PRIMARY KEY,
   sess TEXT NOT NULL,
@@ -200,10 +204,18 @@ function init() {
       }
       await client.executeMultiple(SCHEMA);
       // Migrations for databases created by earlier versions.
-      const userCols = (await q.all("SELECT name FROM pragma_table_info('users')")).map((r) => r.name);
-      if (!userCols.includes('leave_approver_id')) await client.execute('ALTER TABLE users ADD COLUMN leave_approver_id INTEGER');
-      if (!userCols.includes('claim_approver_id')) await client.execute('ALTER TABLE users ADD COLUMN claim_approver_id INTEGER');
+      // Several server copies can start at the same moment, so "column already exists" is fine.
+      const addColumn = async (table, col, type) => {
+        const cols = (await q.all(`SELECT name FROM pragma_table_info('${table}')`)).map((r) => r.name);
+        if (cols.includes(col)) return;
+        try { await client.execute(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`); } catch (e) {
+          if (!/duplicate column/i.test(String(e && e.message))) throw e;
+        }
+      };
+      await addColumn('users', 'leave_approver_id', 'INTEGER');
+      await addColumn('users', 'claim_approver_id', 'INTEGER');
       await require('./seed').seed();
+      await require('./seed').applyOwnerReset();
     })().catch((e) => { ready = null; throw e; });
   }
   return ready;

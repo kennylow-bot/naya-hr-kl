@@ -60,6 +60,15 @@ These rules are enforced on the server for every request, not only by hiding but
 - Leave is counted against the year it **starts** in. The app blocks a request that overlaps the person's existing leave or exceeds their remaining balance (pending requests count against the balance).
 - Carry-forward of unused leave is not automated. To carry days forward, add them through the per-person override.
 
+## Forgot the owner password?
+
+1. In your hosting settings (Vercel: **Settings → Environment Variables**), add `OWNER_RESET_PASSWORD` with a temporary password of at least 10 characters.
+2. Redeploy, or restart `npm start` on your own computer.
+3. Sign in as the owner with that password. You'll be asked to set a new one.
+4. Delete `OWNER_RESET_PASSWORD` from your settings. Each value only works once, but there's no reason to keep it.
+
+`OWNER_INITIAL_PASSWORD` only applies the very first time the system starts, so changing it later does nothing.
+
 ## Public holidays
 
 The app comes with Kuala Lumpur holidays for **2026** and **2027**. The 2027 list comes from the Prime Minister's Department schedule, as circulated by FMM on 27 Aug 2026. It includes the "in lieu" days that apply when a holiday falls on a Sunday or on another holiday.

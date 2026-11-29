@@ -80,4 +80,26 @@ async function seed() {
   }
 }
 
-module.exports = { seed, randomPassword };
+// Owner recovery: set OWNER_RESET_PASSWORD (10+ characters) in the hosting settings and redeploy.
+// The owner's password becomes that value once (must be changed at next sign-in). Each new value applies once,
+// so leaving the variable in place does not keep resetting it, but remove it afterwards anyway.
+async function applyOwnerReset() {
+  const v = process.env.OWNER_RESET_PASSWORD;
+  if (!v) return;
+  const { q } = require('./db');
+  if (v.length < 10) { console.warn('[owner-reset] OWNER_RESET_PASSWORD must be at least 10 characters; ignored.'); return; }
+  const marker = crypto.createHash('sha256').update(`${config.ownerEmail}:${v}`).digest('hex');
+  const done = await q.get("SELECT value FROM app_settings WHERE key = 'owner_reset'");
+  if (done && done.value === marker) return;
+  const owner = await q.get("SELECT id FROM users WHERE role = 'owner' LIMIT 1");
+  if (!owner) return;
+  await q.batch([
+    [`UPDATE users SET password_hash = ?, must_change_password = 1, temp_password_expires_at = datetime('now', ?), failed_attempts = 0,
+      locked_until = NULL, is_active = 1, password_changed_at = datetime('now') WHERE id = ?`, bcrypt.hashSync(v, config.bcryptRounds), `+${config.tempPasswordDays} days`, owner.id],
+    ["INSERT INTO app_settings (key, value) VALUES ('owner_reset', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", marker],
+    ["INSERT INTO audit_log (user_id, user_email, action, details) VALUES (?, ?, 'owner.reset_via_env', 'Owner password reset with OWNER_RESET_PASSWORD')", owner.id, config.ownerEmail],
+  ]);
+  console.log(`[owner-reset] Password for ${config.ownerEmail} was reset from OWNER_RESET_PASSWORD. Remove that variable now.`);
+}
+
+module.exports = { seed, randomPassword, applyOwnerReset };

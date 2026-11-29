@@ -514,3 +514,6 @@ a.stat.link:hover { text-decoration: none; border-color: #cbd6e4; transform: tra
 .sortable li.moved { animation: moved .6s ease; }
 @keyframes moved { from { background: var(--blue-bg); } to { background: transparent; } }
 .sort-hint { color: var(--amber) !important; font-weight: 500; }
+
+.warn-text { color: var(--amber); font-size: 12.5px; display: block; margin-top: 2px; }
+.cred-warn { color: #fcd34d; }

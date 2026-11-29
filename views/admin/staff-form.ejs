@@ -22,7 +22,7 @@
           <option value="super_admin" <%= s.role === 'super_admin' ? 'selected' : '' %>>Super Admin — view everything, no changes</option></select></div>
         <% } %>
       </div>
-      <% if (isNew) { %><label class="check"><input type="checkbox" name="send_email" value="1" checked><span>Email the sign-in details to them<% if (!smtpOn) { %> <span class="faint">(SMTP not set up yet — will be logged to data/outbox.log)</span><% } %></span></label><% } %>
+      <% if (isNew) { %><label class="check"><input type="checkbox" name="send_email" value="1" checked><span>Email the sign-in details to them<% if (!smtpOn) { %> <span class="warn-text">Email isn’t set up yet, so nothing will be sent. Share the details yourself, or add the SMTP settings first.</span><% } %></span></label><% } %>
       <div class="actions"><button class="btn primary" type="submit"><%= isNew ? 'Create account' : 'Save changes' %></button><a class="btn ghost" href="/admin/staff">Cancel</a></div>
     </form>
   </div>

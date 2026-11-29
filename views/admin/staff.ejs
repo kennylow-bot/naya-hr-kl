@@ -10,7 +10,8 @@
     <div><div class="small muted">Login email</div><code><%= created.email %></code></div>
     <div><div class="small muted">Temporary password</div><code><%= created.password %></code> <button type="button" class="btn sm on-dark" data-copy="Naya HR sign-in&#10;Email: <%= created.email %>&#10;Temporary password: <%= created.password %>&#10;Sign in at: <%= locals.appUrl || '' %>/login">Copy details</button></div>
   </div>
-  <% if (created.emailed) { %><p class="small muted mt">✓ A welcome email with these details was also sent<%= smtpOn ? '' : ' (SMTP not configured, so it was written to data/outbox.log)' %>.</p><% } %>
+  <% if (created.emailed && smtpOn) { %><p class="small muted mt">✓ A welcome email with these details was also sent to <%= created.email %>.</p>
+  <% } else if (created.emailed) { %><p class="small mt cred-warn">⚠ No email was sent because email (SMTP) isn’t set up yet. Copy the details above and send them yourself.</p><% } %>
 </div>
 <% } %>
 <div class="card fill"><div class="table-wrap scroll-y"><table class="tbl">

@@ -44,7 +44,7 @@
         <dt>Temp password</dt><dd>Expires after <%= config.tempPasswordDays %> days</dd>
         <dt>Lockout</dt><dd><%= config.maxFailedLogins %> failed tries → <%= config.lockMinutes %> min</dd>
       </dl>
-      <% if (!smtpOn) { %><div class="alert warn mt"><%- include('../partials/icon', { n: 'alert' }) %><span>Emails are being written to <code>data/outbox.log</code>. Add SMTP details to <code>.env</code> to send real emails.</span></div><% } %>
+      <% if (!smtpOn) { %><div class="alert warn mt"><%- include('../partials/icon', { n: 'alert' }) %><span>Email isn’t set up, so <b>no emails are being sent</b> (welcome emails, approvals, announcements). Add the SMTP settings in your hosting settings (Vercel: Settings → Environment Variables) or in <code>.env</code> on your computer, then restart.</span></div><% } %>
     </div>
     <div class="card card-pad"><h3>About default leave days</h3><p class="small muted">Defaults follow the minimums in Malaysia’s Employment Act 1955: annual leave s.60E, sick leave s.60F (60 days hospitalisation), maternity s.37 (98 days), paternity s.60FA (7 days). Compassionate leave is company policy. You can override any of these per staff member on their profile.</p></div>
   </div>
