@@ -5,7 +5,7 @@ const config = require('../config');
 const { q } = require('../db');
 const { can, canApprove, requirePerm, audit, csrfCheck } = require('../security');
 const { notifyApprovers, notifyUser, inApp } = require('../notify');
-const { todayKL, isISODate, workingDays, balances, splitByYear, fmtDate, csvCell, klStamp } = require('../utils');
+const { todayKL, isISODate, workingDays, balances, splitByYear, fmtDate, csvCell, klStamp, advanceSplit, annualEarned } = require('../utils');
 
 const router = express.Router();
 const flash = (req, type, msg) => { req.session.flash = { type, msg }; };
@@ -63,11 +63,25 @@ router.get('/export.csv', requirePerm('viewAll'), async (req, res) => {
 router.get('/days', async (req, res) => {
   const { start, end, half } = req.query;
   if (!isISODate(start) || !isISODate(end) || end < start) return res.json({ days: 0 });
-  res.json({ days: await workingDays(start, end, half === 'AM' || half === 'PM') });
+  const halfDay = half === 'AM' || half === 'PM';
+  const days = await workingDays(start, end, halfDay);
+  const type = /^\d+$/.test(String(req.query.type || '')) ? await q.get('SELECT * FROM leave_types WHERE id=?', Number(req.query.type)) : null;
+  let advance = 0;
+  if (type && type.rule === 'annual') {
+    const y = Number(start.slice(0, 4));
+    const d = (await splitByYear(start, end, halfDay))[y] || 0;
+    const bal = (await balances(req.user, y)).find((b) => b.type.id === type.id);
+    if (bal && bal.entitled !== null) advance = (await advanceSplit(req.user, type, start, d, bal.used + bal.pending)).advance;
+  }
+  res.json({ days, advance });
 });
 
+async function withEarned(user, bals) {
+  for (const b of bals) b.earned = await annualEarned(user, b.type, todayKL());
+  return bals;
+}
 router.get('/new', async (req, res) => {
-  res.render('leaves/new', { title: 'Apply for leave', types: await q.all('SELECT * FROM leave_types WHERE active=1 ORDER BY sort, id'), errors: [], form: {}, balances: await balances(req.user, Number(todayKL().slice(0, 4))) });
+  res.render('leaves/new', { title: 'Apply for leave', types: await q.all('SELECT * FROM leave_types WHERE active=1 ORDER BY sort, id'), errors: [], form: {}, balances: await withEarned(req.user, await balances(req.user, Number(todayKL().slice(0, 4)))) });
 });
 
 router.post('/', upload.single('document'), csrfCheck, async (req, res) => {
@@ -91,7 +105,7 @@ router.post('/', upload.single('document'), csrfCheck, async (req, res) => {
   } else if (type && type.requires_doc) {
     errors.push(`Please attach your medical certificate (MC) or supporting document for ${type.name}.`);
   }
-  let days = 0;
+  let days = 0; let advance = 0;
   if (!errors.length) {
     days = await workingDays(form.start_date, form.end_date, !!form.half_day);
     if (days <= 0) errors.push('The selected dates are all weekends or public holidays — no leave needed.');
@@ -101,25 +115,30 @@ router.post('/', upload.single('document'), csrfCheck, async (req, res) => {
     const perYear = await splitByYear(form.start_date, form.end_date, !!form.half_day);
     for (const [y, d] of Object.entries(perYear)) {
       const bal = (await balances(u, Number(y))).find((b) => b.type.id === type.id);
-      if (bal && bal.remaining !== null && d > bal.remaining) errors.push(`Not enough ${type.name} balance for ${y}: requesting ${d} day(s), ${bal.remaining} remaining (incl. pending).`);
+      if (bal && bal.remaining !== null && d > bal.remaining) {
+        errors.push(`Not enough ${type.name} balance for ${y}: requesting ${d} day(s), ${bal.remaining} remaining (incl. pending).`);
+      } else if (bal && Number(y) === Number(form.start_date.slice(0, 4))) {
+        advance = (await advanceSplit(u, type, form.start_date, d, bal.used + bal.pending)).advance;
+      }
     }
   }
   if (errors.length) {
-    return res.status(400).render('leaves/new', { title: 'Apply for leave', types: await q.all('SELECT * FROM leave_types WHERE active=1 ORDER BY sort, id'), errors, form, balances: await balances(u, Number(todayKL().slice(0, 4))) });
+    return res.status(400).render('leaves/new', { title: 'Apply for leave', types: await q.all('SELECT * FROM leave_types WHERE active=1 ORDER BY sort, id'), errors, form, balances: await withEarned(u, await balances(u, Number(todayKL().slice(0, 4)))) });
   }
-  const r = await q.run('INSERT INTO leaves (user_id, leave_type_id, start_date, end_date, half_day, days, reason) VALUES (?,?,?,?,?,?,?)',
-    u.id, type.id, form.start_date, form.end_date, form.half_day, days, form.reason);
+  const r = await q.run('INSERT INTO leaves (user_id, leave_type_id, start_date, end_date, half_day, days, reason, advance_days) VALUES (?,?,?,?,?,?,?,?)',
+    u.id, type.id, form.start_date, form.end_date, form.half_day, days, form.reason, advance);
   const id = Number(r.lastInsertRowid);
   if (doc) await q.run('INSERT INTO leave_attachments (leave_id, filename, mime, size, data) VALUES (?,?,?,?,?)', id, docName(req.file.originalname, doc.ext), doc.mime, req.file.size, req.file.buffer);
-  await audit(req, 'leave.create', `#${id} ${type.name} ${form.start_date}..${form.end_date} (${days}d)`);
+  await audit(req, 'leave.create', `#${id} ${type.name} ${form.start_date}..${form.end_date} (${days}d${advance ? `, ${advance} advance` : ''})`);
+  const daysText = advance ? `${days} (${days - advance} earned + ${advance} advance)` : String(days);
   const when = form.start_date === form.end_date ? fmtDate(form.start_date) + (form.half_day ? ` (${form.half_day})` : '') : `${fmtDate(form.start_date)} – ${fmtDate(form.end_date)}`;
   await notifyApprovers({
     applicantId: u.id, kind: 'leave',
-    title: `${u.name} applied for ${type.name}`, body: `${when} · ${days} day(s)`, link: `/leaves/${id}`,
+    title: `${u.name} applied for ${type.name}`, body: `${when} · ${daysText} day(s)`, link: `/leaves/${id}`,
     subject: `[Naya HR] Leave request from ${u.name}`,
-    email: { heading: 'New leave request', intro: `${u.name} has applied for leave and is waiting for your approval.`, rows: [['Staff', u.name], ['Type', type.name], ['Dates', when], ['Working days', String(days)], ['Reason', form.reason || '—'], ['Document', doc ? 'Attached (open in Naya HR)' : '—']] },
+    email: { heading: 'New leave request', intro: `${u.name} has applied for leave and is waiting for your approval.`, rows: [['Staff', u.name], ['Type', type.name], ['Dates', when], ['Working days', daysText], ...(advance ? [['Advance leave', `${advance} day(s) not yet earned. Deducted from final salary if the staff member leaves before earning them.`]] : []), ['Reason', form.reason || '—'], ['Document', doc ? 'Attached (open in Naya HR)' : '—']] },
   });
-  flash(req, 'success', 'Leave request submitted. You will be notified once it is reviewed.');
+  flash(req, 'success', advance ? `Leave request submitted. ${advance} of the ${days} day(s) are advance leave (not yet earned). If you leave the company before earning them, they will be deducted from your final salary. You will be notified once it is reviewed.` : 'Leave request submitted. You will be notified once it is reviewed.');
   res.redirect(`/leaves/${id}`);
 });
 

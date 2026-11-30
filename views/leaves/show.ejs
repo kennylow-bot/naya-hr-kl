@@ -11,7 +11,7 @@
       <dt>Staff</dt><dd><%= l.user_name %> <span class="faint small"><%= l.user_email %></span></dd>
       <dt>Type</dt><dd><span class="tag"><i style="background:<%= l.color %>"></i><%= l.type_name %></span></dd>
       <dt>Dates</dt><dd><%= u.fmtDate(l.start_date) %><%= l.end_date !== l.start_date ? ' – ' + u.fmtDate(l.end_date) : '' %><%= l.half_day ? ` · Half day (${l.half_day})` : '' %></dd>
-      <dt>Working days</dt><dd><%= l.days %></dd>
+      <dt>Working days</dt><dd><%= l.days %><% if (l.advance_days > 0) { %> <span class="pill pending" title="Taken before it was earned (first-year pro-rated Annual Leave)"><%= l.days - l.advance_days %> earned + <%= l.advance_days %> advance</span><div class="small muted" style="font-weight:400;margin-top:4px"><%= advanceNote %></div><% } %></dd>
       <dt>Reason</dt><dd><%= l.reason || '—' %></dd>
       <dt><%= l.requires_doc ? 'Medical certificate' : 'Document' %></dt><dd>
         <% if (l.doc_name) { %><a href="/leaves/<%= l.id %>/document" target="_blank" rel="noopener" class="doc-link"><%- include('../partials/icon', { n: 'file' }) %> <%= l.doc_name %></a> · <a class="small" href="/leaves/<%= l.id %>/document?download=1">Download</a>

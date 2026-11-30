@@ -33,15 +33,67 @@ function serviceYears(joinDate, year) {
   return Math.max(0, y);
 }
 
-// Entitlement: explicit owner override > Employment Act scale > type default.
+// Add calendar months, clamping to the month's last day (31 Jan + 1 month = 28/29 Feb).
+function addMonths(iso, m) {
+  const [y, mo, d] = iso.split('-').map(Number);
+  const t = new Date(Date.UTC(y, mo - 1 + m, 1));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  t.setUTCDate(Math.min(d, last));
+  return t.toISOString().slice(0, 10);
+}
+// Completed months of service from the join date up to and including `asOf`.
+// Joined 1 Nov: 1 completed month by 30 Nov, 2 by 31 Dec. Joined 15 Nov: 1 by 14 Dec.
+function completedMonths(joinDate, asOf) {
+  if (!joinDate || asOf < joinDate) return 0;
+  const limit = addDays(asOf, 1); let m = 0;
+  while (m < 1200 && addMonths(joinDate, m + 1) <= limit) m++;
+  return m;
+}
+const floorHalf = (x) => Math.floor(x * 2 + 1e-9) / 2; // round down to the nearest half day
+
+// Company Annual Leave (employment contract): <2 yrs → leave type default (13),
+// 2 to 5 yrs → 17, more than 5 yrs → 21; service measured on 1 Jan of the leave year.
+function annualFullYear(user, type, year) {
+  const ref = `${year}-01-01`;
+  if (user.join_date && ref > addMonths(user.join_date, 60)) return config.annualBands.over5;
+  if (user.join_date && ref >= addMonths(user.join_date, 24)) return config.annualBands.twoToFive;
+  return type.default_days;
+}
+
+// Entitlement: explicit owner override > company / Employment Act scale > type default.
 async function entitlement(user, type, year) {
   const ov = await q.get('SELECT days FROM leave_entitlements WHERE user_id=? AND leave_type_id=? AND year=?', user.id, type.id, year);
   if (ov) return ov.days;
   if (type.default_days == null) return null;
   const s = serviceYears(user.join_date, year);
-  if (type.rule === 'annual') return s >= 5 ? 16 : s >= 2 ? 12 : type.default_days; // EA 1955 s.60E(1)
+  if (type.rule === 'annual') {
+    const full = annualFullYear(user, type, year);
+    if (user.join_date && year < Number(user.join_date.slice(0, 4))) return 0;
+    // First calendar year still shows the full yearly figure; days not yet earned are taken as advance leave.
+    return full;
+  }
   if (type.rule === 'sick') return s >= 5 ? 22 : s >= 2 ? 18 : type.default_days;    // EA 1955 s.60F(1)(aa)
   return type.default_days;
+}
+
+// First-year Annual Leave only: days earned so far (completed months × yearly rate ÷ 12), rounded down to a half day.
+// Anything taken beyond this (up to the full yearly figure) is "advance" leave. Returns null when it does not apply.
+async function annualEarned(user, type, asOf) {
+  if (type.rule !== 'annual' || !user.join_date || type.default_days == null) return null;
+  const year = Number(asOf.slice(0, 4));
+  if (year !== Number(user.join_date.slice(0, 4))) return null;
+  const ov = await q.get('SELECT 1 FROM leave_entitlements WHERE user_id=? AND leave_type_id=? AND year=?', user.id, type.id, year);
+  if (ov) return null; // owner set the number by hand
+  const full = annualFullYear(user, type, year);
+  return Math.min(full, floorHalf(full * completedMonths(user.join_date, asOf) / 12));
+}
+
+// Split a first-year Annual Leave request into earned vs advance days.
+async function advanceSplit(user, type, start, daysThisYear, usedInYear) {
+  const earned = await annualEarned(user, type, start);
+  if (earned === null) return { earned: null, normal: daysThisYear, advance: 0 };
+  const normal = Math.max(0, Math.min(daysThisYear, earned - usedInYear));
+  return { earned, normal, advance: daysThisYear - normal };
 }
 
 // Working days of a leave that fall inside one calendar year (leave can cross New Year).
@@ -103,4 +155,4 @@ function klStamp(sqlTs) { // UTC 'YYYY-MM-DD HH:MM:SS' -> KL 'YYYY-MM-DD HH:MM' 
 const fmtDateKL = (sqlTs) => sqlTs ? fmtDate(klStamp(sqlTs)) : '';
 const csvCell = (v) => { let s = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
 
-module.exports = { todayKL, isISODate, addDays, dow, workingDays, serviceYears, entitlement, balances, daysInYear, splitByYear, usageInYear, money, fmtDate, fmtDateTime, klStamp, fmtDateKL, csvCell };
+module.exports = { todayKL, isISODate, addDays, dow, workingDays, serviceYears, entitlement, balances, daysInYear, splitByYear, usageInYear, money, fmtDate, fmtDateTime, klStamp, addMonths, completedMonths, floorHalf, annualEarned, advanceSplit, fmtDateKL, csvCell };

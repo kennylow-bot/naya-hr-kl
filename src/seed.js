@@ -30,7 +30,7 @@ const HOLIDAYS = [
 // Defaults follow the Employment Act 1955 minimums (see README). The owner can change any of them.
 const LEAVE_TYPES = [
   // name, default_days, rule, color
-  ['Annual Leave', 8, 'annual', '#0866D7'],          // s.60E: 8 / 12 / 16 days by service
+  ['Annual Leave', 13, 'annual', '#0866D7'],         // NAYA contract: 13 / 17 / 21 days by service (above EA s.60E minimum 8 / 12 / 16)
   ['Medical Leave', 14, 'sick', '#25B48F'],           // s.60F: 14 / 18 / 22 days by service
   ['Hospitalisation Leave', 60, null, '#0E9AA7'],     // s.60F: up to 60 days per year
   ['Maternity Leave', 98, null, '#C2569B'],           // s.37 (amended 2022): 98 days

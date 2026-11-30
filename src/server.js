@@ -81,6 +81,7 @@ app.use((req, res, next) => {
   res.locals.path = req.path;
   res.locals.appName = config.appName;
   res.locals.appUrl = config.appUrl;
+  res.locals.advanceNote = config.advanceNote;
   res.locals.ROLES = sec.ROLES;
   res.locals.can = (perm) => sec.can(req.user, perm);
   res.locals.u = utils;

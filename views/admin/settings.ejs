@@ -7,7 +7,7 @@
         <div class="table-wrap"><table class="tbl">
           <thead><tr><th>Type</th><th>Default days / year</th><th>Needs MC / document</th><th>Colour</th><th>Active</th></tr></thead>
           <tbody><% leaveTypes.forEach(function(t){ %>
-            <tr><td><b><%= t.name %></b><% if (t.rule) { %><div class="small faint">Auto-scales by service: <%= t.rule === 'annual' ? '<2 yrs → default · 2–5 yrs → 12 · 5+ yrs → 16' : '<2 yrs → default · 2–5 yrs → 18 · 5+ yrs → 22' %></div><% } %></td>
+            <tr><td><b><%= t.name %></b><% if (t.rule) { %><div class="small faint">Auto-scales by service: <%= t.rule === 'annual' ? '<2 yrs → default · 2–5 yrs → 17 · over 5 yrs → 21 · first year: earned monthly, unearned days taken as advance' : '<2 yrs → default · 2–5 yrs → 18 · 5+ yrs → 22' %></div><% } %></td>
               <td><input class="input" style="height:36px;width:110px" name="days_<%= t.id %>" value="<%= t.default_days === null ? '' : t.default_days %>" placeholder="No limit" <%= can('manage') ? '' : 'disabled' %>></td>
               <td><input type="checkbox" name="doc_<%= t.id %>" value="1" <%= t.requires_doc ? 'checked' : '' %> <%= can('manage') ? '' : 'disabled' %> aria-label="<%= t.name %> needs a supporting document"></td>
               <td><input type="color" name="color_<%= t.id %>" value="<%= t.color %>" <%= can('manage') ? '' : 'disabled' %> aria-label="Colour for <%= t.name %>"></td>
@@ -47,7 +47,7 @@
       </dl>
       <% if (!smtpOn) { %><div class="alert warn mt"><%- include('../partials/icon', { n: 'alert' }) %><span>Email isn’t set up, so <b>no emails are being sent</b> (welcome emails, approvals, announcements). Add the SMTP settings in your hosting settings (Vercel: Settings → Environment Variables) or in <code>.env</code> on your computer, then restart.</span></div><% } %>
     </div>
-    <div class="card card-pad"><h3>About default leave days</h3><p class="small muted">Defaults follow the minimums in Malaysia’s Employment Act 1955: annual leave s.60E, sick leave s.60F (60 days hospitalisation), maternity s.37 (98 days), paternity s.60FA (7 days). Compassionate leave is company policy. You can override any of these per staff member on their profile.</p></div>
+    <div class="card card-pad"><h3>About default leave days</h3><p class="small muted">Annual leave follows the NAYA employment contract (13 / 17 / 21 days by service, first calendar year earned at 13 ÷ 12 per completed month, rounded down to a half day, and unearned days can be taken as advance leave; above the Employment Act 1955 s.60E minimum). Other defaults follow the Employment Act 1955: sick leave s.60F (60 days hospitalisation), maternity s.37 (98 days), paternity s.60FA (7 days). Compassionate leave is company policy. You can override any of these per staff member on their profile.</p></div>
   </div>
 </div>
 <%- include('../partials/foot') %>

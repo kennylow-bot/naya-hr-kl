@@ -160,16 +160,16 @@
       if (!single) { const full = $('input[name="half_day"][value=""]', lf); if (full) full.checked = true; }
       if (!s.value || !e.value) { out.textContent = '–'; return; }
       out.innerHTML = '<span class="spinner-inline" aria-label="Calculating"></span>';
-      fetch(`/leaves/days?start=${encodeURIComponent(s.value)}&end=${encodeURIComponent(e.value)}&half=${encodeURIComponent(half())}`, { credentials: 'same-origin' })
-        .then((r) => r.json()).then((d) => { out.textContent = d.days; summary(d.days); }).catch(() => { out.textContent = '?'; });
+      fetch(`/leaves/days?start=${encodeURIComponent(s.value)}&end=${encodeURIComponent(e.value)}&half=${encodeURIComponent(half())}&type=${encodeURIComponent(typeSel.value || '')}`, { credentials: 'same-origin' })
+        .then((r) => r.json()).then((d) => { out.textContent = d.advance ? `${d.days} (${d.days - d.advance} earned + ${d.advance} advance)` : d.days; summary(d.days, d.advance); }).catch(() => { out.textContent = '?'; });
     };
     // The confirmation pop-up repeats exactly what will be submitted.
     const fmt = (v) => new Date(v + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
     const typeSel = $('#leave_type_id');
-    function summary(days) {
+    function summary(days, adv) {
       const t = typeSel.selectedIndex > 0 ? typeSel.options[typeSel.selectedIndex].text : 'leave';
       const when = s.value === e.value ? fmt(s.value) + (half() ? ` (${half()} half day)` : '') : `${fmt(s.value)} – ${fmt(e.value)}`;
-      lf.dataset.confirm = `${t}: ${when}, ${days} working day${days === 1 ? '' : 's'}. Submit this request for approval?`;
+      lf.dataset.confirm = `${t}: ${when}, ${days} working day${days === 1 ? '' : 's'}${adv ? ` (${days - adv} earned + ${adv} advance leave)` : ''}. Submit this request for approval?${adv && lf.dataset.advanceNote ? '\n\n' + lf.dataset.advanceNote : ''}`;
     }
     // Medical certificate: required (and highlighted) for leave types that need one.
     const docInput = $('#leave-doc'); const docLabel = $('[data-doc-label]'); const docHint = $('[data-doc-hint]');

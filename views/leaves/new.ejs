@@ -3,7 +3,7 @@
 <div class="grid g-main">
   <div class="card card-pad">
     <%- include('../partials/errors', { errors }) %>
-    <form id="leave-form" class="form" method="post" action="/leaves" enctype="multipart/form-data" data-confirm="Submit this leave request for approval?" data-confirm-ok="Submit request">
+    <form id="leave-form" data-advance-note="<%= advanceNote %>" class="form" method="post" action="/leaves" enctype="multipart/form-data" data-confirm="Submit this leave request for approval?" data-confirm-ok="Submit request">
       <%- include('../partials/csrf') %>
       <div class="field"><label for="leave_type_id">Leave type</label>
         <select class="input" id="leave_type_id" name="leave_type_id" required><option value="">Choose…</option>
@@ -29,8 +29,11 @@
   <div class="card">
     <div class="card-head"><h3>Your balance · <%= u.todayKL().slice(0,4) %></h3></div>
     <ul class="list"><% balances.forEach(function(b){ %>
-      <li><span class="tag grow"><i style="background:<%= b.type.color %>"></i><%= b.type.name %></span><b><%= b.remaining === null ? 'No limit' : b.remaining + ' left' %></b></li>
+      <li><div class="grow"><span class="tag"><i style="background:<%= b.type.color %>"></i><%= b.type.name %></span>
+        <% if (b.earned !== null && b.earned !== undefined) { const adv = Math.max(0, Math.min(b.remaining, b.entitled - b.earned)); %><div class="tiny faint"><%= b.earned %> earned so far · <%= Math.max(0, b.remaining - adv) %> earned left · <%= adv %> available as advance</div><% } %></div>
+        <b><%= b.remaining === null ? 'No limit' : b.remaining + ' left' %></b></li>
     <% }) %></ul>
+    <% if (balances.some(function(b){ return b.earned !== null && b.earned !== undefined; })) { %><div class="card-pad" style="padding-top:0"><div class="alert warn small"><%- include('../partials/icon', { n: 'alert' }) %><span><b>Advance leave:</b> <%= advanceNote %></span></div></div><% } %>
   </div>
 </div>
 <%- include('../partials/foot') %>

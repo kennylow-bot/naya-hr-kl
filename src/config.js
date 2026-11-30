@@ -25,6 +25,9 @@ module.exports = {
   appUrl: (env.APP_URL || env.RENDER_EXTERNAL_URL || (env.VERCEL_PROJECT_PRODUCTION_URL && `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`) || `http://localhost:${env.PORT || 3000}`).replace(/\/$/, ''),
   appName: env.APP_NAME || 'Naya HR',
   timezone: 'Asia/Kuala_Lumpur',
+  // Annual Leave by service, from the NAYA employment contract (under 2 years uses the Annual Leave type's default, 13).
+  annualBands: { twoToFive: 17, over5: 21 },
+  advanceNote: 'Advance leave is Annual Leave taken before it is earned (13 days ÷ 12 = about 1 day earned per full month of service). If you leave the company and the advance leave you have taken is more than what you have earned for the months you served, the difference will be deducted from your final salary.',
   sessionSecret: env.SESSION_SECRET || 'dev-only-insecure-secret-change-me-please-0000',
   trustProxy: env.TRUST_PROXY === 'true' || !!env.VERCEL,
   tursoUrl: env.TURSO_DATABASE_URL || '',

@@ -228,6 +228,13 @@ function init() {
         await addColumn('leave_types', 'requires_doc', 'INTEGER NOT NULL DEFAULT 0');
         await client.execute("UPDATE leave_types SET requires_doc = 1 WHERE name LIKE '%medical%' OR name LIKE '%hospital%' OR name LIKE '%sick%'");
       }
+      // First-year Annual Leave taken before it was earned (advance leave).
+      await addColumn('leaves', 'advance_days', 'REAL NOT NULL DEFAULT 0');
+      // One-time switch of Annual Leave from the Employment Act minimum (8) to the NAYA contract (13).
+      if (!(await q.get("SELECT 1 FROM app_settings WHERE key = 'al_contract_13'"))) {
+        await client.execute("UPDATE leave_types SET default_days = 13 WHERE rule = 'annual' AND default_days = 8");
+        await client.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES ('al_contract_13', '1')");
+      }
       await require('./seed').seed();
       await require('./seed').applyOwnerReset();
     })().catch((e) => { ready = null; throw e; });

@@ -296,7 +296,7 @@ textarea.input { height: auto; min-height: 96px; padding: 11px 14px; resize: ver
 .modal-backdrop.open { display: flex; animation: fadeIn .15s ease; }
 .modal { background: #fff; border-radius: 18px; width: 100%; max-width: 420px; padding: 28px 26px 22px; box-shadow: 0 24px 60px rgba(11, 28, 52, .25); text-align: center; animation: popIn .18s ease; }
 .modal h2 { font-size: 19px; margin-top: 14px; }
-.modal-msg { color: var(--muted); margin: 8px 0 22px; line-height: 1.55; }
+.modal-msg { color: var(--muted); margin: 8px 0 22px; line-height: 1.55; white-space: pre-line; }
 .modal-icon { width: 52px; height: 52px; border-radius: 50%; margin: 0 auto; display: grid; place-items: center; font: 700 24px 'Outfit', sans-serif; }
 .modal-icon.primary { background: var(--blue-bg); color: var(--blue); }
 .modal-icon.success { background: var(--ok-bg); color: var(--ok); }

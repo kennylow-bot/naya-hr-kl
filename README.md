@@ -49,7 +49,7 @@ These rules are enforced on the server for every request, not only by hiding but
 
 - **Working days** = Monday–Friday, minus the KL public holidays in the system. A single day can be taken as a half day (AM or PM).
 - **Default entitlements** follow the minimums in Malaysia's Employment Act 1955:
-  - Annual leave (s.60E): **8 days** for under 2 years of service, **12** for 2–5 years, **16** for 5+ years. The system calculates this from the staff member's join date.
+  - Annual leave (NAYA employment contract, above the Employment Act s.60E minimum): **13 days** for under 2 years of service, **17** for 2–5 years, **21** for more than 5 years, based on service on 1 January. In the first calendar year staff see the full figure; days are earned at 13 ÷ 12 per completed month (rounded down to a half day) and anything taken beyond that is marked as advance leave, deductible from the final salary if they leave before earning it.
   - Sick leave (s.60F): **14 / 18 / 22 days** on the same service bands.
   - Hospitalisation: **60 days** (s.60F).
   - Maternity: **98 days** (s.37, as amended in 2022).
