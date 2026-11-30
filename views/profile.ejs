@@ -7,7 +7,7 @@
     <div class="table-wrap"><table class="tbl">
       <thead><tr><th>Type</th><th class="right">Entitled</th><th class="right">Used</th><th class="right">Pending</th><th class="right">Remaining</th></tr></thead>
       <tbody><% balances.forEach(function(b){ %>
-        <tr><td><span class="tag"><i style="background:<%= b.type.color %>"></i><%= b.type.name %></span></td>
+        <tr><td><span class="tag"><i style="background:<%= b.type.color %>"></i><%= b.type.name %></span><% if (b.earned !== null) { %><div class="tiny faint"><%= b.earned %> earned · <%= b.advanceLeft %> available as advance</div><% } %></td>
           <td class="right"><%= b.entitled === null ? 'No limit' : b.entitled %></td><td class="right"><%= b.used %></td><td class="right"><%= b.pending %></td>
           <td class="right"><b><%= b.remaining === null ? '—' : b.remaining %></b></td></tr>
       <% }) %></tbody></table></div>

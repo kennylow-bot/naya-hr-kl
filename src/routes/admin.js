@@ -140,6 +140,7 @@ router.post('/staff/:id/delete', manage, loadStaff, notOwner, async (req, res) =
     ['UPDATE claims SET decided_by=NULL WHERE decided_by=?', req.staff.id],
     // Explicit deletes: hosted databases don't keep foreign-key cascades switched on between requests.
     ['DELETE FROM receipts WHERE claim_id IN (SELECT id FROM claims WHERE user_id=?)', req.staff.id],
+    ['DELETE FROM claim_files WHERE claim_id IN (SELECT id FROM claims WHERE user_id=?)', req.staff.id],
     ['DELETE FROM claims WHERE user_id=?', req.staff.id],
     ['DELETE FROM leave_attachments WHERE leave_id IN (SELECT id FROM leaves WHERE user_id=?)', req.staff.id],
     ['DELETE FROM leaves WHERE user_id=?', req.staff.id],

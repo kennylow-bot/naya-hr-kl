@@ -82,9 +82,9 @@ async function annualEarned(user, type, asOf) {
   if (type.rule !== 'annual' || !user.join_date || type.default_days == null) return null;
   const year = Number(asOf.slice(0, 4));
   if (year !== Number(user.join_date.slice(0, 4))) return null;
-  const ov = await q.get('SELECT 1 FROM leave_entitlements WHERE user_id=? AND leave_type_id=? AND year=?', user.id, type.id, year);
-  if (ov) return null; // owner set the number by hand
-  const full = annualFullYear(user, type, year);
+  // If the owner set this person's Annual Leave by hand, that number is the yearly figure.
+  const ov = await q.get('SELECT days FROM leave_entitlements WHERE user_id=? AND leave_type_id=? AND year=?', user.id, type.id, year);
+  const full = ov ? ov.days : annualFullYear(user, type, year);
   return Math.min(full, floorHalf(full * completedMonths(user.join_date, asOf) / 12));
 }
 
@@ -135,7 +135,15 @@ async function balances(user, year) {
   for (const t of types) {
     const u = usage[`${user.id}:${t.id}`] || { approved: 0, pending: 0 };
     const ent = await entitlement(user, t, year);
-    out.push({ type: t, entitled: ent, used: u.approved, pending: u.pending, remaining: ent == null ? null : ent - u.approved - u.pending });
+    const b = { type: t, entitled: ent, used: u.approved, pending: u.pending, remaining: ent == null ? null : ent - u.approved - u.pending, earned: null };
+    // First calendar year Annual Leave: how much is earned vs available only as advance.
+    const today = todayKL();
+    if (ent != null && Number(today.slice(0, 4)) === year) b.earned = await annualEarned(user, t, today);
+    if (b.earned !== null) {
+      b.advanceLeft = Math.max(0, Math.min(b.remaining, ent - b.earned));
+      b.earnedLeft = Math.max(0, b.remaining - b.advanceLeft);
+    }
+    out.push(b);
   }
   return out;
 }

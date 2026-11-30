@@ -1,5 +1,5 @@
 <%- include('../partials/head') %>
-<div class="page-head"><div><h1>Submit a claim</h1><p>Attach a clear photo or PDF of your receipt.</p></div></div>
+<div class="page-head"><div><h1>Submit a claim</h1><p>Attach clear photos or PDFs of your receipts (up to 5).</p></div></div>
 <div class="grid g-main">
   <div class="card card-pad">
     <%- include('../partials/errors', { errors }) %>
@@ -14,7 +14,7 @@
       <div class="field"><label for="amount">Amount</label><div class="input-group"><span class="prefix">RM</span><input class="input" id="amount" name="amount" inputmode="decimal" placeholder="0.00" value="<%= form.amount || '' %>" required pattern="[0-9,]+(\.[0-9]{1,2})?"></div></div>
       <div class="field"><label for="description">Description</label><textarea class="input" id="description" name="description" maxlength="1000" required placeholder="e.g. Grab from office to client meeting at KLCC"><%= form.description || '' %></textarea></div>
       <div class="field"><label>Receipt</label>
-        <label class="filebox"><%- include('../partials/icon', { n: 'file' }) %><div data-file-label>PDF, JPG, PNG or WEBP · max 4 MB</div><input type="file" name="receipt" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" required></label></div>
+        <label class="filebox"><%- include('../partials/icon', { n: 'file' }) %><div data-file-label>Up to 5 receipts · PDF, JPG, PNG or WEBP · 4 MB in total (large photos are shrunk automatically)</div><input type="file" name="receipt" multiple data-multi="5" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" required></label></div>
       <div class="actions"><button class="btn primary" type="submit">Submit claim</button><a class="btn ghost" href="/claims">Cancel</a></div>
     </form>
   </div>
@@ -22,7 +22,7 @@
     <h3>Tips for a quick approval</h3>
     <ul class="muted" style="padding-left:18px;margin:12px 0 0;line-height:1.8">
       <li>Make sure the receipt shows the date, merchant and total.</li>
-      <li>One receipt per claim keeps things easy to track.</li>
+      <li>You can attach up to 5 receipts for one claim, e.g. a trip with several bills. Make sure the amount is the total.</li>
       <li>Mention the client or project in the description.</li>
     </ul>
   </div>

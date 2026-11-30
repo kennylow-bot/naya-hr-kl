@@ -1,5 +1,5 @@
 <%- include('../partials/head') %>
-<% const mine = c.user_id === user.id; const isImg = c.receipt_mime && c.receipt_mime.startsWith('image/'); %>
+<% const mine = c.user_id === user.id; %>
 <div class="page-head">
   <div><a href="/claims" class="small">← Back to claims</a><h1 style="margin-top:6px"><%= u.money(c.amount_cents) %></h1><p><%= c.type_name %> · <%= mine ? 'Your claim' : c.user_name %> · #<%= c.id %></p></div>
   <%- include('../partials/status', { s: c.status }) %>
@@ -30,10 +30,18 @@
     </div>
   </div>
   <div class="grid" style="align-content:start">
-    <% if (c.receipt_file) { %>
+    <% if (files.length) { %>
     <div class="card">
-      <div class="card-head"><h3>Receipt</h3><div class="actions"><a class="btn sm" href="/claims/<%= c.id %>/receipt" target="_blank" rel="noopener">Open</a><a class="btn sm" href="/claims/<%= c.id %>/receipt?download=1"><%- include('../partials/icon', { n: 'download' }) %> Download</a></div></div>
-      <div class="card-pad"><% if (isImg) { %><img class="receipt-thumb receipt-side" src="/claims/<%= c.id %>/receipt" alt="Receipt for claim #<%= c.id %>"><% } else { %><div class="empty"><%- include('../partials/icon', { n: 'file' }) %><%= c.receipt_name %></div><% } %></div>
+      <div class="card-head"><h3><%= files.length === 1 ? 'Receipt' : files.length + ' receipts' %></h3></div>
+      <div class="card-pad receipt-list scroll-y">
+        <% files.forEach(function(f, i){ %>
+        <div class="receipt-item">
+          <% if (f.mime && f.mime.startsWith('image/')) { %><a href="<%= f.url %>" target="_blank" rel="noopener"><img class="receipt-thumb receipt-side" src="<%= f.url %>" alt="Receipt <%= i + 1 %> for claim #<%= c.id %>"></a>
+          <% } else { %><div class="empty"><%- include('../partials/icon', { n: 'file' }) %><%= f.name %></div><% } %>
+          <div class="receipt-meta"><span class="receipt-name small muted" title="<%= f.name %>"><%= i + 1 %>. <%= f.name %></span><span class="actions"><a class="btn sm" href="<%= f.url %>" target="_blank" rel="noopener">Open</a><a class="btn sm" href="<%= f.url %>?download=1" title="Download"><%- include('../partials/icon', { n: 'download' }) %></a></span></div>
+        </div>
+        <% }) %>
+      </div>
     </div>
     <% } %>
     <% if (c.canDecide && c.status === 'pending') { %>

@@ -12,6 +12,8 @@ const { render } = require('./render');
 const app = express();
 app.disable('x-powered-by');
 app.locals.appName = config.appName;
+// Changes on every deploy so browsers fetch the new CSS/JS instead of a cached copy.
+app.locals.assetV = (process.env.VERCEL_GIT_COMMIT_SHA || String(Date.now())).slice(0, 10);
 if (config.trustProxy) app.set('trust proxy', 1);
 
 // Templates come from the bundled module so they also work on serverless hosts.
@@ -111,7 +113,7 @@ app.use((err, req, res, next) => {
   const message = status >= 500 ? 'Something went wrong on our side. Please try again.'
     : err.code === 'LIMIT_FILE_SIZE' ? `File is too large (max ${config.maxUploadMb} MB).` : err.message;
   try {
-    res.status(status).send(render('error', { ...res.locals, title: 'Error', status, message, user: res.locals.user || null, csrf: res.locals.csrf || '' }));
+    res.status(status).send(render('error', { ...app.locals, ...res.locals, title: 'Error', status, message, user: res.locals.user || null, csrf: res.locals.csrf || '' }));
   } catch (e) {
     res.status(status).type('text').send(message);
   }

@@ -528,3 +528,11 @@ a.stat.link:hover { text-decoration: none; border-color: #cbd6e4; transform: tra
 .doc-link { display: inline-flex; align-items: center; gap: 6px; }
 .doc-link svg { width: 15px; height: 15px; }
 .doc-upload { gap: 8px; }
+
+/* Multiple receipts on a claim */
+.receipt-list { display: grid; gap: 14px; max-height: 70vh; }
+.receipt-item { display: grid; gap: 8px; min-width: 0; }
+.receipt-meta { display: flex; align-items: center; gap: 8px; justify-content: space-between; min-width: 0; }
+.receipt-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.receipt-meta .actions { flex: none; display: flex; gap: 6px; }
+.receipt-list .receipt-side { max-height: 200px; }

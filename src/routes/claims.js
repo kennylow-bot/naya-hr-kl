@@ -11,7 +11,8 @@ const { todayKL, isISODate, money, fmtDate, csvCell, klStamp } = require('../uti
 
 const router = express.Router();
 const flash = (req, type, msg) => { req.session.flash = { type, msg }; };
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.maxUploadMb * 1024 * 1024, files: 1, fields: 20 } });
+const MAX_FILES = 5; // per claim; all files together must stay under Vercel's 4.5 MB request limit
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.maxUploadMb * 1024 * 1024, files: MAX_FILES, fields: 20 } });
 
 // Identify file type from its first bytes, never trust the browser-supplied mime type.
 function sniff(buf) {
@@ -64,7 +65,13 @@ router.get('/new', async (req, res) => {
   res.render('claims/new', { title: 'Submit a claim', types: await q.all('SELECT * FROM claim_types WHERE active=1 ORDER BY sort, id'), errors: [], form: {}, today: todayKL() });
 });
 
-router.post('/', upload.single('receipt'), csrfCheck, async (req, res) => {
+function uploadReceipts(req, res, next) {
+  upload.array('receipt', MAX_FILES)(req, res, (err) => {
+    if (err && err.code === 'LIMIT_FILE_COUNT') { req.uploadError = `You can attach up to ${MAX_FILES} receipts per claim.`; return next(); }
+    next(err);
+  });
+}
+router.post('/', uploadReceipts, csrfCheck, async (req, res) => {
   const u = req.user;
   const form = {
     claim_type_id: Number(req.body.claim_type_id), expense_date: String(req.body.expense_date || ''),
@@ -77,25 +84,33 @@ router.post('/', upload.single('receipt'), csrfCheck, async (req, res) => {
   else if (form.expense_date > todayKL()) errors.push('Expense date cannot be in the future.');
   if (!/^\d{1,7}(\.\d{1,2})?$/.test(form.amount) || Number(form.amount) <= 0) errors.push('Please enter a valid amount in RM (e.g. 45.90).');
   if (!form.description) errors.push('Please describe what the claim is for.');
-  let file = null;
-  if (!req.file) errors.push('Please attach a receipt (PDF, JPG, PNG or WEBP).');
-  else { file = sniff(req.file.buffer); if (!file) errors.push('Receipt must be a PDF, JPG, PNG or WEBP file.'); }
+  const files = [];
+  if (req.uploadError) errors.push(req.uploadError);
+  else if (!req.files || !req.files.length) errors.push('Please attach at least one receipt (PDF, JPG, PNG or WEBP).');
+  else {
+    const total = req.files.reduce((n, f) => n + f.size, 0);
+    if (total > config.maxUploadMb * 1024 * 1024) errors.push(`All receipts together must be ${config.maxUploadMb} MB or smaller.`);
+    for (const f of req.files) {
+      const kind = sniff(f.buffer);
+      if (!kind) { errors.push(`"${path.basename(f.originalname || 'file')}" is not a PDF, JPG, PNG or WEBP file.`); continue; }
+      files.push({ ...kind, buffer: f.buffer, name: path.basename(f.originalname || 'receipt').replace(/[^\w.\- ]+/g, '_').slice(0, 120) });
+    }
+  }
   if (errors.length) {
     return res.status(400).render('claims/new', { title: 'Submit a claim', types: await q.all('SELECT * FROM claim_types WHERE active=1 ORDER BY sort, id'), errors, form, today: todayKL() });
   }
-  const stored = crypto.randomBytes(16).toString('hex') + file.ext;
+  const stored = crypto.randomBytes(16).toString('hex') + files[0].ext;
   const cents = Math.round(Number(form.amount) * 100);
-  const origName = path.basename(req.file.originalname || 'receipt').replace(/[^\w.\- ]+/g, '_').slice(0, 120);
   const r = await q.run('INSERT INTO claims (user_id, claim_type_id, expense_date, amount_cents, description, receipt_file, receipt_name, receipt_mime) VALUES (?,?,?,?,?,?,?,?)',
-    u.id, type.id, form.expense_date, cents, form.description, stored, origName, file.mime);
+    u.id, type.id, form.expense_date, cents, form.description, stored, files[0].name, files[0].mime);
   const id = Number(r.lastInsertRowid);
-  await q.run('INSERT INTO receipts (claim_id, data) VALUES (?,?)', id, req.file.buffer);
-  await audit(req, 'claim.create', `#${id} ${type.name} ${money(cents)}`);
+  await q.batch(files.map((f) => ['INSERT INTO claim_files (claim_id, name, mime, data) VALUES (?,?,?,?)', id, f.name, f.mime, f.buffer]));
+  await audit(req, 'claim.create', `#${id} ${type.name} ${money(cents)} · ${files.length} receipt(s)`);
   await notifyApprovers({
     applicantId: u.id, kind: 'claim',
     title: `${u.name} submitted a ${type.name} claim`, body: `${money(cents)} · ${fmtDate(form.expense_date)}`, link: `/claims/${id}`,
     subject: `[Naya HR] Claim from ${u.name}: ${money(cents)}`,
-    email: { heading: 'New expense claim', intro: `${u.name} has submitted a claim that needs your approval.`, rows: [['Staff', u.name], ['Type', type.name], ['Amount', money(cents)], ['Expense date', fmtDate(form.expense_date)], ['Description', form.description]] },
+    email: { heading: 'New expense claim', intro: `${u.name} has submitted a claim that needs your approval.`, rows: [['Staff', u.name], ['Type', type.name], ['Amount', money(cents)], ['Expense date', fmtDate(form.expense_date)], ['Description', form.description], ['Receipts', String(files.length)]] },
   });
   flash(req, 'success', 'Claim submitted. You will be notified once it is reviewed.');
   res.redirect(`/claims/${id}`);
@@ -110,12 +125,39 @@ async function loadClaim(req, res, next) {
   req.claim = c; next();
 }
 
-router.get('/:id', loadClaim, async (req, res) => res.render('claims/show', { title: 'Claim', c: req.claim }));
+// Receipts: claims made before multiple receipts were supported keep theirs in the old `receipts` table.
+async function claimFiles(c) {
+  const rows = await q.all('SELECT id, name, mime FROM claim_files WHERE claim_id = ? ORDER BY id', c.id);
+  if (rows.length) return rows.map((f) => ({ ...f, url: `/claims/${c.id}/files/${f.id}` }));
+  return c.receipt_file ? [{ id: 0, name: c.receipt_name, mime: c.receipt_mime, url: `/claims/${c.id}/receipt` }] : [];
+}
+
+router.get('/:id', loadClaim, async (req, res) => res.render('claims/show', { title: 'Claim', c: req.claim, files: await claimFiles(req.claim) }));
+
+function sendFile(res, req, mime, name, data) {
+  res.setHeader('Content-Type', mime);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+  res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${(name || 'receipt').replace(/["\r\n]/g, '')}"`);
+  res.send(Buffer.from(data));
+}
+
+router.get('/:id/files/:fid', loadClaim, async (req, res, next) => {
+  if (!/^\d+$/.test(req.params.fid)) return next();
+  const f = await q.get('SELECT name, mime, data FROM claim_files WHERE id = ? AND claim_id = ?', Number(req.params.fid), req.claim.id);
+  if (!f || !f.data) return next();
+  sendFile(res, req, f.mime, f.name, f.data);
+});
 
 router.get('/:id/receipt', loadClaim, async (req, res, next) => {
   const c = req.claim;
   const r = c.receipt_file && await q.get('SELECT data FROM receipts WHERE claim_id = ?', c.id);
-  if (!r || !r.data) return next();
+  if (!r || !r.data) {
+    const f = await q.get('SELECT name, mime, data FROM claim_files WHERE claim_id = ? ORDER BY id LIMIT 1', c.id);
+    if (!f) return next();
+    return sendFile(res, req, f.mime, f.name, f.data);
+  }
   res.setHeader('Content-Type', c.receipt_mime);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'private, no-store');
@@ -174,7 +216,7 @@ router.post('/:id/paid', requirePerm('manage'), loadClaim, async (req, res) => {
 
 router.post('/:id/delete', requirePerm('manage'), loadClaim, async (req, res) => {
   const c = req.claim;
-  await q.batch([['DELETE FROM receipts WHERE claim_id=?', c.id], ['DELETE FROM claims WHERE id=?', c.id]]);
+  await q.batch([['DELETE FROM receipts WHERE claim_id=?', c.id], ['DELETE FROM claim_files WHERE claim_id=?', c.id], ['DELETE FROM claims WHERE id=?', c.id]]);
   await audit(req, 'claim.delete', `#${c.id} of ${c.user_email}`);
   flash(req, 'success', 'Claim deleted.');
   res.redirect('/claims');

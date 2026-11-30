@@ -200,7 +200,7 @@
   }
 
   // File input label
-  $$('.filebox input[type=file]').forEach((i) => i.addEventListener('change', () => {
+  $$('.filebox input[type=file]:not([data-multi])').forEach((i) => i.addEventListener('change', () => {
     const lab = i.closest('.filebox').querySelector('[data-file-label]');
     if (i.files[0] && i.files[0].size > 4 * 1024 * 1024) {
       window.alert('This file is larger than 4 MB. Please take a smaller photo or compress the PDF.');
@@ -208,6 +208,44 @@
     }
     if (lab && i.files[0]) lab.textContent = i.files[0].name + ' · ' + Math.ceil(i.files[0].size / 1024) + ' KB';
   }));
+
+  // Multiple receipts: shrink big photos in the browser so all files fit the 4 MB upload limit.
+  const MAX_TOTAL = 4 * 1024 * 1024;
+  function shrinkImage(file) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 900 * 1024) return Promise.resolve(file);
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file); const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
+        const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * scale); cv.height = Math.round(img.naturalHeight * scale);
+        const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        cv.toBlob((b) => resolve(b && b.size < file.size ? new File([b], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file), 'image/jpeg', 0.82);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+  $$('.filebox input[data-multi]').forEach((input) => {
+    const lab = input.closest('.filebox').querySelector('[data-file-label]'); const initial = lab ? lab.textContent : '';
+    const max = Number(input.dataset.multi) || 5; let busy = false;
+    input.addEventListener('change', async () => {
+      if (busy) return;
+      const picked = Array.from(input.files);
+      if (!picked.length) { if (lab) lab.textContent = initial; return; }
+      if (picked.length > max) { window.alert(`You can attach up to ${max} receipts per claim.`); input.value = ''; if (lab) lab.textContent = initial; return; }
+      busy = true; if (lab) lab.textContent = 'Preparing receipts…';
+      const files = await Promise.all(picked.map(shrinkImage));
+      const total = files.reduce((n, f) => n + f.size, 0);
+      if (total > MAX_TOTAL) {
+        window.alert(`These receipts add up to ${(total / 1048576).toFixed(1)} MB, over the 4 MB limit. Please remove one or use a smaller PDF.`);
+        input.value = ''; if (lab) lab.textContent = initial; busy = false; return;
+      }
+      try { const dt = new DataTransfer(); files.forEach((f) => dt.items.add(f)); input.files = dt.files; } catch (e) { /* older browsers: send the originals */ }
+      if (lab) lab.textContent = `${files.length} receipt${files.length === 1 ? '' : 's'} · ${files.map((f) => f.name).join(', ')} · ${Math.ceil(total / 1024)} KB`;
+      busy = false;
+    });
+  });
 
   // Announcement form: show the person picker only for "One person", and preview the image
   const annForm = $('#ann-form');

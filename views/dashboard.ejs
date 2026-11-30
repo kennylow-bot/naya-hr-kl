@@ -65,7 +65,7 @@
       <div class="balance">
         <div class="top"><span class="name"><%= b.type.name %></span><span class="num"><%= b.remaining %><small> / <%= b.entitled %></small></span></div>
         <div class="bar"><i style="width:<%= pctU %>%;background:<%= b.type.color %>"></i><i class="pend" style="width:<%= pctP %>%;background:<%= b.type.color %>"></i></div>
-        <div class="small muted"><%= b.used %> used<%= b.pending ? ` · ${b.pending} pending` : '' %></div>
+        <div class="small muted"><%= b.used %> used<%= b.pending ? ` · ${b.pending} pending` : '' %><% if (b.earned !== null) { %> · <%= b.earned %> earned · <%= b.advanceLeft %> advance<% } %></div>
       </div>
       <% }) %>
     </div></div>
@@ -88,6 +88,7 @@
       <div class="balance">
         <div class="top"><span class="name"><%= b.type.name %></span><span class="num"><%= b.remaining %><small> / <%= b.entitled %></small></span></div>
         <div class="bar"><i style="width:<%= pctU %>%;background:<%= b.type.color %>"></i><i class="pend" style="width:<%= pctP %>%;background:<%= b.type.color %>"></i></div>
+        <% if (b.earned !== null) { %><div class="tiny faint"><%= b.earned %> earned · <%= b.advanceLeft %> available as advance</div><% } %>
       </div>
       <% }) %>
     </div>
