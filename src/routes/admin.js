@@ -23,7 +23,7 @@ router.get('/staff', view, async (req, res) => {
   res.render('admin/staff', { title: 'Staff', staff, created, smtpOn });
 });
 
-router.get('/staff/new', manage, async (req, res) => res.render('admin/staff-form', { title: 'Add staff', s: { role: 'staff', join_date: todayKL() }, errors: [], isNew: true, smtpOn, domain: config.allowedDomain }));
+router.get('/staff/new', manage, async (req, res) => res.render('admin/staff-form', { title: 'Add staff', s: { role: 'staff', join_date: todayKL() }, errors: [], isNew: true, smtpOn }));
 
 async function readStaffForm(req, isNew) {
   const s = {
@@ -35,7 +35,6 @@ async function readStaffForm(req, isNew) {
   if (!s.name) errors.push('Name is required.');
   if (isNew) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.email)) errors.push('Enter a valid email address.');
-    else if (config.allowedDomain && !s.email.endsWith('@' + config.allowedDomain)) errors.push(`Only @${config.allowedDomain} company emails are allowed.`);
     else if (await q.get('SELECT 1 FROM users WHERE email=?', s.email)) errors.push('A user with this email already exists.');
   }
   if (s.join_date && !isISODate(s.join_date)) errors.push('Join date is invalid.');
@@ -44,7 +43,7 @@ async function readStaffForm(req, isNew) {
 
 router.post('/staff', manage, async (req, res) => {
   const { s, errors } = await readStaffForm(req, true);
-  if (errors.length) return res.status(400).render('admin/staff-form', { title: 'Add staff', s, errors, isNew: true, smtpOn, domain: config.allowedDomain });
+  if (errors.length) return res.status(400).render('admin/staff-form', { title: 'Add staff', s, errors, isNew: true, smtpOn });
   const temp = randomPassword(12);
   const r = await q.run(`INSERT INTO users (email, name, role, position, department, join_date, password_hash, must_change_password, temp_password_expires_at, created_by)
     VALUES (?,?,?,?,?,?,?,1, datetime('now', ?), ?)`, s.email, s.name, s.role, s.position, s.department, s.join_date || null,
@@ -94,11 +93,11 @@ router.get('/staff/:id', view, loadStaff, async (req, res) => {
   });
 });
 
-router.get('/staff/:id/edit', manage, loadStaff, notOwner, async (req, res) => res.render('admin/staff-form', { title: 'Edit staff', s: req.staff, errors: [], isNew: false, smtpOn, domain: config.allowedDomain }));
+router.get('/staff/:id/edit', manage, loadStaff, notOwner, async (req, res) => res.render('admin/staff-form', { title: 'Edit staff', s: req.staff, errors: [], isNew: false, smtpOn }));
 
 router.post('/staff/:id', manage, loadStaff, notOwner, async (req, res) => {
   const { s, errors } = await readStaffForm(req, false);
-  if (errors.length) return res.status(400).render('admin/staff-form', { title: 'Edit staff', s: { ...req.staff, ...s }, errors, isNew: false, smtpOn, domain: config.allowedDomain });
+  if (errors.length) return res.status(400).render('admin/staff-form', { title: 'Edit staff', s: { ...req.staff, ...s }, errors, isNew: false, smtpOn });
   const role = req.staff.role === 'owner' ? 'owner' : s.role;
   await q.run('UPDATE users SET name=?, position=?, department=?, join_date=?, role=? WHERE id=?', s.name, s.position, s.department, s.join_date || null, role, req.staff.id);
   await audit(req, 'user.update', `${req.staff.email}${role !== req.staff.role ? ` role ${req.staff.role}->${role}` : ''}`);

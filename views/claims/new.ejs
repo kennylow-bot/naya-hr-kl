@@ -1,9 +1,10 @@
 <%- include('../partials/head') %>
-<div class="page-head"><div><h1>Submit a claim</h1><p>Attach clear photos or PDFs of your receipts (up to 5).</p></div></div>
+<% const ed = locals.editing; const files = locals.files || []; %>
+<div class="page-head"><div><h1><%= ed ? 'Edit claim #' + ed.id : 'Submit a claim' %></h1><p><%= ed ? 'This claim is a draft and locked for your approver until you submit it again.' : 'Attach clear photos or PDFs of your receipts (up to 5).' %></p></div><% if (ed) { %><%- include('../partials/status', { s: 'draft' }) %><% } %></div>
 <div class="grid g-main">
   <div class="card card-pad">
     <%- include('../partials/errors', { errors }) %>
-    <form class="form" method="post" action="/claims" enctype="multipart/form-data" data-confirm="Submit this claim for approval?" data-confirm-ok="Submit claim">
+    <form id="claim-form" class="form" method="post" action="<%= ed ? '/claims/' + ed.id + '/edit' : '/claims' %>" enctype="multipart/form-data" data-confirm="Submit this claim for approval?" data-confirm-ok="<%= ed ? 'Submit again' : 'Submit claim' %>">
       <%- include('../partials/csrf') %>
       <div class="row">
         <div class="field"><label for="claim_type_id">Claim type</label>
@@ -13,10 +14,22 @@
       </div>
       <div class="field"><label for="amount">Amount</label><div class="input-group"><span class="prefix">RM</span><input class="input" id="amount" name="amount" inputmode="decimal" placeholder="0.00" value="<%= form.amount || '' %>" required pattern="[0-9,]+(\.[0-9]{1,2})?"></div></div>
       <div class="field"><label for="description">Description</label><textarea class="input" id="description" name="description" maxlength="1000" required placeholder="e.g. Grab from office to client meeting at KLCC"><%= form.description || '' %></textarea></div>
-      <div class="field"><label>Receipt</label>
-        <label class="filebox"><%- include('../partials/icon', { n: 'file' }) %><div data-file-label>Up to 5 receipts · PDF, JPG, PNG or WEBP · 4 MB in total (large photos are shrunk automatically)</div><input type="file" name="receipt" multiple data-multi="5" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" required></label></div>
+      <div class="field"><label><%= ed ? 'Receipts' : 'Receipt' %></label>
+        <% if (ed && files.length) { %>
+        <ul class="edit-files">
+          <% files.forEach(function(f){ %><li><%- include('../partials/icon', { n: 'file' }) %><a href="<%= f.url %>" target="_blank" rel="noopener"><%= f.name %></a><label><input type="checkbox" name="remove_file" value="<%= f.id %>" data-remove-file> Remove</label></li><% }) %>
+        </ul>
+        <% } %>
+        <label class="filebox"><%- include('../partials/icon', { n: 'file' }) %><div data-file-label><%= ed ? 'Add more receipts (optional)' : 'Up to 5 receipts' %> · PDF, JPG, PNG or WEBP · 4 MB in total (large photos are shrunk automatically)</div><input type="file" name="receipt" multiple data-multi="<%= ed ? Math.max(1, 5 - files.length) : 5 %>" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" <%= ed ? '' : 'required' %>></label>
+        <% if (ed) { %><div class="hint">Tick “Remove” for a wrong receipt and add the right one here. A claim needs at least 1 and at most 5 receipts.</div><% } %></div>
+      <% if (ed) { %>
+      <div class="actions"><button class="btn primary" type="submit"><%- include('../partials/icon', { n: 'check' }) %> Submit again</button>
+        <button class="btn ghost" type="submit" form="unlock-form">Discard changes</button></div>
+      <% } else { %>
       <div class="actions"><button class="btn primary" type="submit">Submit claim</button><a class="btn ghost" href="/claims">Cancel</a></div>
+      <% } %>
     </form>
+    <% if (ed) { %><form id="unlock-form" method="post" action="/claims/<%= ed.id %>/unlock" data-confirm="Discard your changes? The claim goes back to your approver exactly as it was." data-confirm-ok="Discard changes"><%- include('../partials/csrf') %></form><% } %>
   </div>
   <div class="card card-pad">
     <h3>Tips for a quick approval</h3>

@@ -86,12 +86,12 @@ async function loadUser(req, res, next) {
   res.locals.unread = (await q.get('SELECT COUNT(*) c FROM notifications WHERE user_id = ? AND is_read = 0', u.id)).c;
   res.locals.pendingLeaves = 0; res.locals.pendingClaims = 0;
   if (can(u, 'viewAll')) { // waiting-for-approval counts for the side menu
-    const p = await q.get("SELECT (SELECT COUNT(*) FROM leaves WHERE status='pending') l, (SELECT COUNT(*) FROM claims WHERE status='pending') c");
+    const p = await q.get("SELECT (SELECT COUNT(*) FROM leaves WHERE status='pending' AND editing=0) l, (SELECT COUNT(*) FROM claims WHERE status='pending' AND editing=0) c");
     res.locals.pendingLeaves = p.l; res.locals.pendingClaims = p.c;
   } else { // assigned approvers: requests from the people they approve for
     const p = await q.get(`SELECT
-      (SELECT COUNT(*) FROM leaves l JOIN users s ON s.id = l.user_id WHERE l.status='pending' AND s.leave_approver_id = ? AND l.user_id != ?) l,
-      (SELECT COUNT(*) FROM claims c JOIN users s ON s.id = c.user_id WHERE c.status='pending' AND s.claim_approver_id = ? AND c.user_id != ?) c`, u.id, u.id, u.id, u.id);
+      (SELECT COUNT(*) FROM leaves l JOIN users s ON s.id = l.user_id WHERE l.status='pending' AND l.editing=0 AND s.leave_approver_id = ? AND l.user_id != ?) l,
+      (SELECT COUNT(*) FROM claims c JOIN users s ON s.id = c.user_id WHERE c.status='pending' AND c.editing=0 AND s.claim_approver_id = ? AND c.user_id != ?) c`, u.id, u.id, u.id, u.id);
     res.locals.pendingLeaves = p.l; res.locals.pendingClaims = p.c;
   }
   res.locals.isLeaveApprover = await approvesAnyone(u, 'leave');

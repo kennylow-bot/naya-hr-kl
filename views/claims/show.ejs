@@ -2,8 +2,13 @@
 <% const mine = c.user_id === user.id; %>
 <div class="page-head">
   <div><a href="/claims" class="small">← Back to claims</a><h1 style="margin-top:6px"><%= u.money(c.amount_cents) %></h1><p><%= c.type_name %> · <%= mine ? 'Your claim' : c.user_name %> · #<%= c.id %></p></div>
-  <%- include('../partials/status', { s: c.status }) %>
+  <%- include('../partials/status', { s: c.editing ? 'draft' : c.status }) %>
 </div>
+<% if (c.editing && c.status === 'pending' && !mine) { %>
+    <div class="alert warn lock-note" style="margin-bottom:14px"><%- include('../partials/icon', { n: 'lock' }) %><span><b>Locked: <%= c.user_name.split(' ')[0] %> is editing this claim.</b> You can approve or reject it after it is submitted again. You’ll be notified.</span></div>
+<% } else if (c.editing && mine) { %>
+    <div class="alert info lock-note" style="margin-bottom:14px"><%- include('../partials/icon', { n: 'lock' }) %><span>This claim is a <b>draft</b>. Your approver can’t act on it until you click <b>Submit again</b>.</span></div>
+<% } %>
 <div class="grid g-main">
   <div class="grid" style="align-content:start">
     <div class="card card-pad">
@@ -17,6 +22,13 @@
         <% if (c.paid_at) { %><dt>Paid</dt><dd><%= u.fmtDateTime(c.paid_at) %></dd><% } %>
       </dl>
       <% if (mine && c.status === 'pending') { %>
+        <div class="actions mt">
+        <% if (c.editing) { %>
+          <a class="btn primary" href="/claims/<%= c.id %>/edit"><%- include('../partials/icon', { n: 'edit' }) %> Continue editing</a>
+        <% } else { %>
+          <form method="post" action="/claims/<%= c.id %>/draft" data-confirm="Move this claim back to draft so you can change it? Your approver can’t approve or reject it until you submit it again." data-confirm-ok="Edit claim"><%- include('../partials/csrf') %><button class="btn" type="submit"><%- include('../partials/icon', { n: 'edit' }) %> Edit claim</button></form>
+        <% } %>
+        </div>
         <form class="mt" method="post" action="/claims/<%= c.id %>/cancel" data-confirm="Cancel this claim? This cannot be undone." data-confirm-ok="Cancel claim" data-confirm-tone="danger"><%- include('../partials/csrf') %><button class="btn danger" type="submit"><%- include('../partials/icon', { n: 'x' }) %> Cancel claim</button></form>
       <% } %>
     </div>
@@ -24,6 +36,8 @@
       <h3>Timeline</h3>
       <ul class="timeline mt">
         <li><b>Submitted</b><div class="small muted"><%= u.fmtDateTime(c.created_at) %></div></li>
+        <% if (c.resubmitted_at) { %><li><b>Edited and submitted again<%= c.edit_count > 1 ? ' (' + c.edit_count + ' times)' : '' %></b><div class="small muted"><%= u.fmtDateTime(c.resubmitted_at) %></div></li><% } %>
+        <% if (c.editing) { %><li><b>Being edited (draft)</b><div class="small muted">since <%= u.fmtDateTime(c.editing_since) %></div></li><% } %>
         <% if (c.decided_at) { %><li><b style="text-transform:capitalize"><%= c.status === 'paid' ? 'approved' : c.status %></b><div class="small muted"><%= u.fmtDateTime(c.decided_at) %></div></li><% } %>
         <% if (c.paid_at) { %><li><b>Paid</b><div class="small muted"><%= u.fmtDateTime(c.paid_at) %></div></li><% } %>
       </ul>
@@ -44,7 +58,8 @@
       </div>
     </div>
     <% } %>
-    <% if (c.canDecide && c.status === 'pending') { %>
+    <% if (c.editing && c.status === 'pending') { %>
+    <% } else if (c.canDecide && c.status === 'pending') { %>
     <div class="card card-pad">
       <h3>Your decision</h3>
       <form method="post" class="form mt" action="/claims/<%= c.id %>/approve">

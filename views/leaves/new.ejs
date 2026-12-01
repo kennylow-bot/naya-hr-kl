@@ -1,9 +1,10 @@
 <%- include('../partials/head') %>
-<div class="page-head"><div><h1>Apply for leave</h1><p>Weekends and KL public holidays are excluded automatically.</p></div></div>
+<% const ed = locals.editing; %>
+<div class="page-head"><div><h1><%= ed ? 'Edit leave request #' + ed.id : 'Apply for leave' %></h1><p><%= ed ? 'This request is a draft and locked for your approver until you submit it again.' : 'Weekends and KL public holidays are excluded automatically.' %></p></div><% if (ed) { %><%- include('../partials/status', { s: 'draft' }) %><% } %></div>
 <div class="grid g-main">
   <div class="card card-pad">
     <%- include('../partials/errors', { errors }) %>
-    <form id="leave-form" data-advance-note="<%= advanceNote %>" class="form" method="post" action="/leaves" enctype="multipart/form-data" data-confirm="Submit this leave request for approval?" data-confirm-ok="Submit request">
+    <form id="leave-form" data-advance-note="<%= advanceNote %>" class="form" method="post" action="<%= ed ? '/leaves/' + ed.id + '/edit' : '/leaves' %>" enctype="multipart/form-data" data-confirm="Submit this leave request for approval?" data-confirm-ok="<%= ed ? 'Submit again' : 'Submit request' %>" <% if (ed) { %>data-exclude="<%= ed.id %>" data-has-doc="<%= ed.doc_name ? 1 : 0 %>"<% } %>>
       <%- include('../partials/csrf') %>
       <div class="field"><label for="leave_type_id">Leave type</label>
         <select class="input" id="leave_type_id" name="leave_type_id" required><option value="">Choose…</option>
@@ -21,10 +22,17 @@
       <div class="days-preview"><%- include('../partials/icon', { n: 'calendar' }) %><span>Working days requested:</span><b id="days-count">–</b></div>
       <div class="field"><label for="reason">Reason <span class="req">*</span></label><textarea class="input" id="reason" name="reason" maxlength="1000" required minlength="3" placeholder="e.g. Family trip to Penang"><%= form.reason || '' %></textarea></div>
       <div class="field" id="doc-wrap"><label for="leave-doc"><span data-doc-label>Supporting document <span class="faint">(optional)</span></span></label>
+        <% if (ed && ed.doc_name) { %><div class="small muted" style="margin-bottom:6px">Current document: <a href="/leaves/<%= ed.id %>/document" target="_blank" rel="noopener"><%= ed.doc_name %></a> · choose a file below only to replace it.</div><% } %>
         <label class="filebox"><%- include('../partials/icon', { n: 'file' }) %><div data-file-label>Medical certificate (MC) or other document · PDF, JPG, PNG or WEBP · max 4 MB</div><input type="file" id="leave-doc" name="document" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"></label>
         <div class="hint" data-doc-hint hidden>A medical certificate is required for this leave type. Take a clear photo of your MC or upload the PDF from the clinic.</div></div>
+      <% if (ed) { %>
+      <div class="actions"><button class="btn primary" type="submit"><%- include('../partials/icon', { n: 'check' }) %> Submit again</button>
+        <button class="btn ghost" type="submit" form="unlock-form">Discard changes</button></div>
+      <% } else { %>
       <div class="actions"><button class="btn primary" type="submit">Submit request</button><a class="btn ghost" href="/leaves">Cancel</a></div>
+      <% } %>
     </form>
+    <% if (ed) { %><form id="unlock-form" method="post" action="/leaves/<%= ed.id %>/unlock" data-confirm="Discard your changes? The request goes back to your approver exactly as it was." data-confirm-ok="Discard changes"><%- include('../partials/csrf') %></form><% } %>
   </div>
   <div class="card">
     <div class="card-head"><h3>Your balance · <%= u.todayKL().slice(0,4) %></h3></div>

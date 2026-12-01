@@ -36,7 +36,6 @@ module.exports = {
   dbPath: env.DB_PATH ? path.resolve(root, env.DB_PATH) : path.join(root, 'data', 'naya-hr.db'),
   ownerEmail: (env.OWNER_EMAIL || 'kennylow@naya.asia').toLowerCase(),
   ownerName: env.OWNER_NAME || 'Kenny Low',
-  allowedDomain: (env.ALLOWED_EMAIL_DOMAIN || 'naya.asia').toLowerCase(),
   // Security knobs (see README "Security" for why these defaults)
   bcryptRounds: 12,
   maxFailedLogins: 5,

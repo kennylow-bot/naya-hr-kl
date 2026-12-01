@@ -33,13 +33,13 @@
   <div class="table-wrap scroll-y"><table class="tbl">
     <thead><tr><% if (scope !== 'mine') { %><th>Staff</th><% } %><th>Type</th><th>Description</th><th>Expense date</th><th class="right">Amount</th><th>Status</th></tr></thead>
     <tbody><% claims.forEach(function(c){ %>
-      <tr class="click <%= c.status === 'pending' ? 'row-pending' : '' %>" data-href="/claims/<%= c.id %>">
+      <tr class="click <%= c.status === 'pending' && !c.editing ? 'row-pending' : '' %>" data-href="/claims/<%= c.id %>">
         <% if (scope !== 'mine') { %><td><div class="person"><span class="avatar sm"><%= c.user_name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase() %></span><%= c.user_name %></div></td><% } %>
         <td class="nowrap"><%= c.type_name %></td>
         <td><a href="/claims/<%= c.id %>"><%= c.description.length > 60 ? c.description.slice(0, 60) + '…' : c.description %></a></td>
         <td class="nowrap"><%= u.fmtDate(c.expense_date) %></td>
         <td class="right nowrap"><b><%= u.money(c.amount_cents) %></b></td>
-        <td><%- include('../partials/status', { s: c.status }) %></td>
+        <td><%- include('../partials/status', { s: c.editing ? 'draft' : c.status }) %></td>
       </tr>
     <% }) %></tbody></table></div><% } %>
 </div>

@@ -13,13 +13,13 @@
   <section class="auth-form">
     <div class="box">
       <h1>Welcome back</h1>
-      <p class="sub">Sign in with your Naya company email.</p>
+      <p class="sub">Sign in with the email your account was created with.</p>
       <% if (error) { %><div class="alert error" role="alert"><%- include('partials/icon', { n: 'alert' }) %><span><%= error %></span></div><% } %>
       <form method="post" action="/login" class="form" autocomplete="on">
         <%- include('partials/csrf') %>
         <div class="field">
           <label for="email">Company email</label>
-          <input class="input" type="email" id="email" name="email" value="<%= email %>" placeholder="you@naya.asia" required autofocus autocomplete="username" maxlength="254">
+          <input class="input" type="email" id="email" name="email" value="<%= email %>" placeholder="you@example.com" required autofocus autocomplete="username" maxlength="254">
         </div>
         <div class="field">
           <label for="pw">Password</label>

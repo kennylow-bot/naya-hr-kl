@@ -27,8 +27,6 @@ services:
         value: kennylow@naya.asia
       - key: OWNER_NAME
         value: Kenny Low
-      - key: ALLOWED_EMAIL_DOMAIN
-        value: naya.asia
       - key: OWNER_INITIAL_PASSWORD
         sync: false             # Render asks you for this when you apply the Blueprint
       # Email: add SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS later under Environment.

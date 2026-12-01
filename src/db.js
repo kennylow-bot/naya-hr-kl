@@ -239,6 +239,13 @@ function init() {
       }
       // First-year Annual Leave taken before it was earned (advance leave).
       await addColumn('leaves', 'advance_days', 'REAL NOT NULL DEFAULT 0');
+      // Draft editing: the applicant pulls a pending request back to fix it; approvers are locked out until it is resubmitted.
+      for (const t of ['leaves', 'claims']) {
+        await addColumn(t, 'editing', 'INTEGER NOT NULL DEFAULT 0');
+        await addColumn(t, 'edit_count', 'INTEGER NOT NULL DEFAULT 0');
+        await addColumn(t, 'editing_since', 'TEXT');
+        await addColumn(t, 'resubmitted_at', 'TEXT');
+      }
       // One-time switch of Annual Leave from the Employment Act minimum (8) to the NAYA contract (13).
       if (!(await q.get("SELECT 1 FROM app_settings WHERE key = 'al_contract_13'"))) {
         await client.execute("UPDATE leave_types SET default_days = 13 WHERE rule = 'annual' AND default_days = 8");

@@ -160,7 +160,7 @@
       if (!single) { const full = $('input[name="half_day"][value=""]', lf); if (full) full.checked = true; }
       if (!s.value || !e.value) { out.textContent = '–'; return; }
       out.innerHTML = '<span class="spinner-inline" aria-label="Calculating"></span>';
-      fetch(`/leaves/days?start=${encodeURIComponent(s.value)}&end=${encodeURIComponent(e.value)}&half=${encodeURIComponent(half())}&type=${encodeURIComponent(typeSel.value || '')}`, { credentials: 'same-origin' })
+      fetch(`/leaves/days?start=${encodeURIComponent(s.value)}&end=${encodeURIComponent(e.value)}&half=${encodeURIComponent(half())}&type=${encodeURIComponent(typeSel.value || '')}${lf.dataset.exclude ? '&exclude=' + lf.dataset.exclude : ''}`, { credentials: 'same-origin' })
         .then((r) => r.json()).then((d) => { out.textContent = d.advance ? `${d.days} (${d.days - d.advance} earned + ${d.advance} advance)` : d.days; summary(d.days, d.advance); }).catch(() => { out.textContent = '?'; });
     };
     // The confirmation pop-up repeats exactly what will be submitted.
@@ -176,7 +176,7 @@
     const syncDoc = () => {
       const opt = typeSel.options[typeSel.selectedIndex];
       const need = !!(opt && opt.dataset.doc === '1');
-      if (docInput) docInput.required = need;
+      if (docInput) docInput.required = need && lf.dataset.hasDoc !== '1';
       if (docLabel) docLabel.innerHTML = need ? 'Medical certificate (MC) <span class="req">*</span>' : 'Supporting document <span class="faint">(optional)</span>';
       if (docHint) docHint.hidden = !need;
     };
@@ -188,7 +188,7 @@
   }
 
   // Claim form: confirmation pop-up repeats the amount and category
-  const cf = $('form[action="/claims"]');
+  const cf = $('#claim-form');
   if (cf) {
     const amt = $('#amount', cf); const typ = $('#claim_type_id', cf);
     const sync = () => {
@@ -246,6 +246,9 @@
       busy = false;
     });
   });
+
+  // Editing a claim: strike through receipts ticked for removal
+  $$('[data-remove-file]').forEach((c) => c.addEventListener('change', () => c.closest('li').classList.toggle('removing', c.checked)));
 
   // Announcement form: show the person picker only for "One person", and preview the image
   const annForm = $('#ann-form');

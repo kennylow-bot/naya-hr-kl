@@ -536,3 +536,13 @@ a.stat.link:hover { text-decoration: none; border-color: #cbd6e4; transform: tra
 .receipt-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .receipt-meta .actions { flex: none; display: flex; gap: 6px; }
 .receipt-list .receipt-side { max-height: 200px; }
+
+/* Draft: applicant is editing a pending request */
+.pill.draft { background: #eef2f7; color: #475569; text-transform: none; }
+.pill.draft::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #64748b; }
+.lock-note { display: flex; gap: 10px; align-items: flex-start; }
+.edit-files { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.edit-files li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.edit-files li a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.edit-files li label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); flex: none; cursor: pointer; }
+.edit-files li.removing a { text-decoration: line-through; opacity: .55; }

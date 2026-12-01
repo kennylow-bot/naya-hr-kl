@@ -4,8 +4,8 @@
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const range = (a, b) => a === b ? u.fmtDate(a) : `${u.fmtDate(a)} – ${u.fmtDate(b)}`;
   const ini = (n) => n.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
-  const recent = myLeaves.map(l => ({ kind: 'leave', id: l.id, title: l.type_name, sub: range(l.start_date, l.end_date) + ' · ' + l.days + 'd', status: l.status, at: l.created_at }))
-    .concat(myClaims.map(c => ({ kind: 'claim', id: c.id, title: u.money(c.amount_cents), sub: c.type_name + ' · ' + u.fmtDate(c.expense_date), status: c.status, at: c.created_at })))
+  const recent = myLeaves.map(l => ({ kind: 'leave', id: l.id, title: l.type_name, sub: range(l.start_date, l.end_date) + ' · ' + l.days + 'd', status: l.editing ? 'draft' : l.status, at: l.created_at }))
+    .concat(myClaims.map(c => ({ kind: 'claim', id: c.id, title: u.money(c.amount_cents), sub: c.type_name + ' · ' + u.fmtDate(c.expense_date), status: c.editing ? 'draft' : c.status, at: c.created_at })))
     .sort((a, b) => a.at < b.at ? 1 : -1).slice(0, 8);
 %>
 <div class="dash-fit">

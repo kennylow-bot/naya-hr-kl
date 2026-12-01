@@ -61,9 +61,7 @@ router.get('/export.csv', requirePerm('viewAll'), async (req, res) => {
   res.send('﻿' + [head.map(csvCell).join(','), ...body].join('\r\n'));
 });
 
-router.get('/new', async (req, res) => {
-  res.render('claims/new', { title: 'Submit a claim', types: await q.all('SELECT * FROM claim_types WHERE active=1 ORDER BY sort, id'), errors: [], form: {}, today: todayKL() });
-});
+router.get('/new', (req, res) => renderClaimForm(res, [], {}, null, []));
 
 function uploadReceipts(req, res, next) {
   upload.array('receipt', MAX_FILES)(req, res, (err) => {
@@ -71,7 +69,13 @@ function uploadReceipts(req, res, next) {
     next(err);
   });
 }
-router.post('/', uploadReceipts, csrfCheck, async (req, res) => {
+const claimTypes = () => q.all('SELECT * FROM claim_types WHERE active=1 ORDER BY sort, id');
+const renderClaimForm = async (res, errors, form, editing, files) => res.status(errors.length ? 400 : 200).render('claims/new', {
+  title: editing ? 'Edit claim' : 'Submit a claim', types: await claimTypes(), errors, form, today: todayKL(), editing: editing || null, files: files || [],
+});
+
+// Shared by "submit" (existing = null) and "resubmit after editing a draft" (existing = the claim row).
+async function submitClaim(req, res, existing) {
   const u = req.user;
   const form = {
     claim_type_id: Number(req.body.claim_type_id), expense_date: String(req.body.expense_date || ''),
@@ -84,37 +88,57 @@ router.post('/', uploadReceipts, csrfCheck, async (req, res) => {
   else if (form.expense_date > todayKL()) errors.push('Expense date cannot be in the future.');
   if (!/^\d{1,7}(\.\d{1,2})?$/.test(form.amount) || Number(form.amount) <= 0) errors.push('Please enter a valid amount in RM (e.g. 45.90).');
   if (!form.description) errors.push('Please describe what the claim is for.');
+  // Receipts kept from before (when editing) minus the ones ticked for removal.
+  const current = existing ? await q.all('SELECT id, name, mime FROM claim_files WHERE claim_id = ? ORDER BY id', existing.id) : [];
+  const removeIds = new Set([].concat(req.body.remove_file || []).map(Number));
+  const keep = current.filter((f) => !removeIds.has(f.id));
   const files = [];
   if (req.uploadError) errors.push(req.uploadError);
-  else if (!req.files || !req.files.length) errors.push('Please attach at least one receipt (PDF, JPG, PNG or WEBP).');
   else {
-    const total = req.files.reduce((n, f) => n + f.size, 0);
+    const incoming = req.files || [];
+    const total = incoming.reduce((n, f) => n + f.size, 0);
     if (total > config.maxUploadMb * 1024 * 1024) errors.push(`All receipts together must be ${config.maxUploadMb} MB or smaller.`);
-    for (const f of req.files) {
+    for (const f of incoming) {
       const kind = sniff(f.buffer);
       if (!kind) { errors.push(`"${path.basename(f.originalname || 'file')}" is not a PDF, JPG, PNG or WEBP file.`); continue; }
       files.push({ ...kind, buffer: f.buffer, name: path.basename(f.originalname || 'receipt').replace(/[^\w.\- ]+/g, '_').slice(0, 120) });
     }
+    if (!keep.length && !files.length) errors.push('Please attach at least one receipt (PDF, JPG, PNG or WEBP).');
+    if (keep.length + files.length > MAX_FILES) errors.push(`A claim can have up to ${MAX_FILES} receipts (you would have ${keep.length + files.length}).`);
   }
-  if (errors.length) {
-    return res.status(400).render('claims/new', { title: 'Submit a claim', types: await q.all('SELECT * FROM claim_types WHERE active=1 ORDER BY sort, id'), errors, form, today: todayKL() });
-  }
-  const stored = crypto.randomBytes(16).toString('hex') + files[0].ext;
+  if (errors.length) return renderClaimForm(res, errors, form, existing, existing ? await claimFiles(existing) : []);
   const cents = Math.round(Number(form.amount) * 100);
-  const r = await q.run('INSERT INTO claims (user_id, claim_type_id, expense_date, amount_cents, description, receipt_file, receipt_name, receipt_mime) VALUES (?,?,?,?,?,?,?,?)',
-    u.id, type.id, form.expense_date, cents, form.description, stored, files[0].name, files[0].mime);
-  const id = Number(r.lastInsertRowid);
-  await q.batch(files.map((f) => ['INSERT INTO claim_files (claim_id, name, mime, data) VALUES (?,?,?,?)', id, f.name, f.mime, f.buffer]));
-  await audit(req, 'claim.create', `#${id} ${type.name} ${money(cents)} · ${files.length} receipt(s)`);
+  const first = keep[0] || files[0];
+  const stored = crypto.randomBytes(16).toString('hex') + (first.ext || path.extname(first.name || '') || '');
+  let id;
+  if (existing) {
+    const r = await q.run(`UPDATE claims SET claim_type_id=?, expense_date=?, amount_cents=?, description=?, receipt_file=?, receipt_name=?, receipt_mime=?,
+        editing=0, editing_since=NULL, edit_count=edit_count+1, resubmitted_at=datetime('now') WHERE id=? AND status='pending' AND editing=1`,
+    type.id, form.expense_date, cents, form.description, stored, first.name, first.mime, existing.id);
+    if (!r.changes) { flash(req, 'error', 'This claim is no longer being edited.'); return res.redirect(`/claims/${existing.id}`); }
+    id = existing.id;
+    const ops = [...removeIds].map((fid) => ['DELETE FROM claim_files WHERE id=? AND claim_id=?', fid, id]);
+    files.forEach((f) => ops.push(['INSERT INTO claim_files (claim_id, name, mime, data) VALUES (?,?,?,?)', id, f.name, f.mime, f.buffer]));
+    if (ops.length) await q.batch(ops);
+  } else {
+    const r = await q.run('INSERT INTO claims (user_id, claim_type_id, expense_date, amount_cents, description, receipt_file, receipt_name, receipt_mime) VALUES (?,?,?,?,?,?,?,?)',
+      u.id, type.id, form.expense_date, cents, form.description, stored, first.name, first.mime);
+    id = Number(r.lastInsertRowid);
+    await q.batch(files.map((f) => ['INSERT INTO claim_files (claim_id, name, mime, data) VALUES (?,?,?,?)', id, f.name, f.mime, f.buffer]));
+  }
+  const count = keep.length + files.length;
+  await audit(req, existing ? 'claim.resubmit' : 'claim.create', `#${id} ${type.name} ${money(cents)} · ${count} receipt(s)`);
   await notifyApprovers({
     applicantId: u.id, kind: 'claim',
-    title: `${u.name} submitted a ${type.name} claim`, body: `${money(cents)} · ${fmtDate(form.expense_date)}`, link: `/claims/${id}`,
-    subject: `[Naya HR] Claim from ${u.name}: ${money(cents)}`,
-    email: { heading: 'New expense claim', intro: `${u.name} has submitted a claim that needs your approval.`, rows: [['Staff', u.name], ['Type', type.name], ['Amount', money(cents)], ['Expense date', fmtDate(form.expense_date)], ['Description', form.description], ['Receipts', String(files.length)]] },
+    title: existing ? `${u.name} updated their ${type.name} claim` : `${u.name} submitted a ${type.name} claim`, body: `${money(cents)} · ${fmtDate(form.expense_date)}`, link: `/claims/${id}`,
+    subject: existing ? `[Naya HR] Claim updated by ${u.name}: ${money(cents)}` : `[Naya HR] Claim from ${u.name}: ${money(cents)}`,
+    email: { heading: existing ? 'Expense claim updated' : 'New expense claim', intro: existing ? `${u.name} has edited their claim and submitted it again. It needs your approval.` : `${u.name} has submitted a claim that needs your approval.`, rows: [['Staff', u.name], ['Type', type.name], ['Amount', money(cents)], ['Expense date', fmtDate(form.expense_date)], ['Description', form.description], ['Receipts', String(count)]] },
   });
-  flash(req, 'success', 'Claim submitted. You will be notified once it is reviewed.');
+  flash(req, 'success', existing ? 'Changes saved and submitted again. You will be notified once it is reviewed.' : 'Claim submitted. You will be notified once it is reviewed.');
   res.redirect(`/claims/${id}`);
-});
+}
+
+router.post('/', uploadReceipts, csrfCheck, (req, res) => submitClaim(req, res, null));
 
 async function loadClaim(req, res, next) {
   if (!/^\d+$/.test(req.params.id)) return next('route');
@@ -166,10 +190,46 @@ router.get('/:id/receipt', loadClaim, async (req, res, next) => {
   res.send(Buffer.from(r.data));
 });
 
+// ---- Draft editing: the applicant pulls a pending claim back, approvers are locked out until it is resubmitted.
+const ownPending = (req, c) => c.user_id === req.user.id && c.status === 'pending';
+router.post('/:id/draft', loadClaim, async (req, res) => {
+  const c = req.claim;
+  if (!ownPending(req, c)) { flash(req, 'error', 'Only your own pending claims can be edited.'); return res.redirect(`/claims/${c.id}`); }
+  if (!c.editing) {
+    // Claims from before multiple receipts keep their file in the old table: move it so it can be kept or removed.
+    const has = await q.get('SELECT 1 FROM claim_files WHERE claim_id=?', c.id);
+    const old = !has && await q.get('SELECT data FROM receipts WHERE claim_id=?', c.id);
+    const ops = [["UPDATE claims SET editing=1, editing_since=datetime('now') WHERE id=? AND status='pending'", c.id]];
+    if (old) ops.push(['INSERT INTO claim_files (claim_id, name, mime, data) VALUES (?,?,?,?)', c.id, c.receipt_name || 'receipt', c.receipt_mime, old.data], ['DELETE FROM receipts WHERE claim_id=?', c.id]);
+    await q.batch(ops);
+    await audit(req, 'claim.draft', `#${c.id}`);
+  }
+  res.redirect(`/claims/${c.id}/edit`);
+});
+router.get('/:id/edit', loadClaim, async (req, res) => {
+  const c = req.claim;
+  if (!ownPending(req, c) || !c.editing) { flash(req, 'error', 'Click "Edit claim" on a pending claim first.'); return res.redirect(`/claims/${c.id}`); }
+  renderClaimForm(res, [], { claim_type_id: c.claim_type_id, expense_date: c.expense_date, amount: (c.amount_cents / 100).toFixed(2), description: c.description }, c, await claimFiles(c));
+});
+router.post('/:id/edit', loadClaim, uploadReceipts, csrfCheck, (req, res) => {
+  const c = req.claim;
+  if (!ownPending(req, c) || !c.editing) { flash(req, 'error', 'This claim is not being edited.'); return res.redirect(`/claims/${c.id}`); }
+  return submitClaim(req, res, c);
+});
+router.post('/:id/unlock', loadClaim, async (req, res) => {
+  const c = req.claim;
+  if (ownPending(req, c) && c.editing) {
+    await q.run('UPDATE claims SET editing=0, editing_since=NULL WHERE id=?', c.id);
+    await audit(req, 'claim.unlock', `#${c.id}`);
+    flash(req, 'success', 'No changes made. Your claim is back with your approver.');
+  }
+  res.redirect(`/claims/${c.id}`);
+});
+
 router.post('/:id/cancel', loadClaim, async (req, res) => {
   const c = req.claim;
   if (c.user_id !== req.user.id || c.status !== 'pending') { flash(req, 'error', 'Only your own pending claims can be cancelled.'); return res.redirect(`/claims/${c.id}`); }
-  await q.run("UPDATE claims SET status='cancelled' WHERE id=?", c.id);
+  await q.run("UPDATE claims SET status='cancelled', editing=0, editing_since=NULL WHERE id=?", c.id);
   await audit(req, 'claim.cancel', `#${c.id}`);
   flash(req, 'success', 'Claim cancelled.');
   res.redirect('/claims');
@@ -187,9 +247,11 @@ function decide(status) {
   return async (req, res) => {
     const c = req.claim;
     if (c.status !== 'pending') { flash(req, 'error', 'This claim has already been processed.'); return res.redirect(`/claims/${c.id}`); }
+    if (c.editing) { flash(req, 'error', `${c.user_name} is editing this claim right now. You can review it once it is submitted again.`); return res.redirect(`/claims/${c.id}`); }
     const note = String(req.body.note || '').trim().slice(0, 500);
     if (status === 'rejected' && !note) { flash(req, 'error', 'Please give a reason when rejecting.'); return res.redirect(`/claims/${c.id}`); }
-    await q.run("UPDATE claims SET status=?, decided_by=?, decided_at=datetime('now'), decision_note=? WHERE id=? AND status='pending'", status, req.user.id, note, c.id);
+    const upd = await q.run("UPDATE claims SET status=?, decided_by=?, decided_at=datetime('now'), decision_note=? WHERE id=? AND status='pending' AND editing=0", status, req.user.id, note, c.id);
+    if (!upd.changes) { flash(req, 'error', 'This claim changed while you were looking at it. Please check it again.'); return res.redirect(`/claims/${c.id}`); }
     await audit(req, `claim.${status}`, `#${c.id} ${money(c.amount_cents)} for ${c.user_email}`);
     await tell(c, req, status, note);
     if (req.user.role !== 'owner') {

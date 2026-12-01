@@ -8,7 +8,7 @@
       <%- include('../partials/csrf') %>
       <div class="row">
         <div class="field"><label for="name">Full name</label><input class="input" id="name" name="name" value="<%= s.name || '' %>" required maxlength="120"></div>
-        <div class="field"><label for="email">Company email</label><input class="input" id="email" name="email" type="email" value="<%= s.email || '' %>" <%= isNew ? 'required' : 'disabled' %> placeholder="name@<%= domain %>" maxlength="254"><% if (isNew) { %><div class="hint">Must be an @<%= domain %> address.</div><% } %></div>
+        <div class="field"><label for="email">Email</label><input class="input" id="email" name="email" type="email" value="<%= s.email || '' %>" <%= isNew ? 'required' : 'disabled' %> placeholder="name@company.com" maxlength="254"><% if (isNew) { %><div class="hint">Any email address works, e.g. @naya.asia or a personal Gmail. They sign in with this email.</div><% } %></div>
       </div>
       <div class="row">
         <div class="field"><label for="position">Position</label><input class="input" id="position" name="position" value="<%= s.position || '' %>" maxlength="120" placeholder="e.g. Marketing Executive"></div>

@@ -40,7 +40,7 @@
     <div class="card card-pad"><h3>System status</h3>
       <dl class="dl mt">
         <dt>Email (SMTP)</dt><dd><%= smtpOn ? 'Connected · ' + config.smtp.host : 'Not configured' %></dd>
-        <dt>Company domain</dt><dd>@<%= config.allowedDomain %></dd>
+        <dt>Allowed emails</dt><dd>Any domain · accounts are created by the system owner</dd>
         <dt>Session length</dt><dd><%= config.sessionHours %> hours</dd>
         <dt>Temp password</dt><dd>Expires after <%= config.tempPasswordDays %> days</dd>
         <dt>Lockout</dt><dd><%= config.maxFailedLogins %> failed tries → <%= config.lockMinutes %> min</dd>

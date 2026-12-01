@@ -71,7 +71,10 @@ router.get('/days', async (req, res) => {
     const y = Number(start.slice(0, 4));
     const d = (await splitByYear(start, end, halfDay))[y] || 0;
     const bal = (await balances(req.user, y)).find((b) => b.type.id === type.id);
-    if (bal && bal.entitled !== null) advance = (await advanceSplit(req.user, type, start, d, bal.used + bal.pending)).advance;
+    // When editing a draft, its own (still pending) days must not count against it.
+    const ex = /^\d+$/.test(String(req.query.exclude || '')) && await q.get("SELECT * FROM leaves WHERE id=? AND user_id=? AND status='pending'", Number(req.query.exclude), req.user.id);
+    const back = ex && ex.leave_type_id === type.id ? ((await splitByYear(ex.start_date, ex.end_date, !!ex.half_day))[y] || 0) : 0;
+    if (bal && bal.entitled !== null) advance = (await advanceSplit(req.user, type, start, d, bal.used + bal.pending - back)).advance;
   }
   res.json({ days, advance });
 });
@@ -80,11 +83,16 @@ async function withEarned(user, bals) {
   for (const b of bals) b.earned = await annualEarned(user, b.type, todayKL());
   return bals;
 }
-router.get('/new', async (req, res) => {
-  res.render('leaves/new', { title: 'Apply for leave', types: await q.all('SELECT * FROM leave_types WHERE active=1 ORDER BY sort, id'), errors: [], form: {}, balances: await withEarned(req.user, await balances(req.user, Number(todayKL().slice(0, 4)))) });
+router.get('/new', (req, res) => renderForm(res, req.user, [], {}, null));
+
+const formTypes = () => q.all('SELECT * FROM leave_types WHERE active=1 ORDER BY sort, id');
+const renderForm = async (res, u, errors, form, editing) => res.status(errors.length ? 400 : 200).render('leaves/new', {
+  title: editing ? 'Edit leave request' : 'Apply for leave', types: await formTypes(), errors, form, editing: editing || null,
+  balances: await withEarned(u, await balances(u, Number(todayKL().slice(0, 4)))),
 });
 
-router.post('/', upload.single('document'), csrfCheck, async (req, res) => {
+// Shared by "apply" (existing = null) and "resubmit after editing a draft" (existing = the leave row).
+async function submitLeave(req, res, existing) {
   const u = req.user;
   const form = {
     leave_type_id: Number(req.body.leave_type_id), start_date: String(req.body.start_date || ''), end_date: String(req.body.end_date || req.body.start_date || ''),
@@ -102,45 +110,64 @@ router.post('/', upload.single('document'), csrfCheck, async (req, res) => {
   if (req.file && req.file.size) {
     doc = sniffDoc(req.file.buffer);
     if (!doc) errors.push('The supporting document must be a PDF, JPG, PNG or WEBP file.');
-  } else if (type && type.requires_doc) {
+  } else if (type && type.requires_doc && !(existing && existing.doc_name)) {
     errors.push(`Please attach your medical certificate (MC) or supporting document for ${type.name}.`);
   }
   let days = 0; let advance = 0;
   if (!errors.length) {
     days = await workingDays(form.start_date, form.end_date, !!form.half_day);
     if (days <= 0) errors.push('The selected dates are all weekends or public holidays — no leave needed.');
-    const clash = await q.get(`SELECT id FROM leaves WHERE user_id=? AND status IN ('pending','approved') AND start_date <= ? AND end_date >= ?`, u.id, form.end_date, form.start_date);
+    const clash = await q.get(`SELECT id FROM leaves WHERE user_id=? AND status IN ('pending','approved') AND start_date <= ? AND end_date >= ? AND id != ?`, u.id, form.end_date, form.start_date, existing ? existing.id : 0);
     if (clash) errors.push('You already have a leave request overlapping these dates.');
+    // The request being edited is still counted as pending, so give its own days back before checking.
+    const own = existing && existing.leave_type_id === type.id ? await splitByYear(existing.start_date, existing.end_date, !!existing.half_day) : {};
     // Check the balance of each year the leave touches (leave can cross New Year).
     const perYear = await splitByYear(form.start_date, form.end_date, !!form.half_day);
     for (const [y, d] of Object.entries(perYear)) {
       const bal = (await balances(u, Number(y))).find((b) => b.type.id === type.id);
-      if (bal && bal.remaining !== null && d > bal.remaining) {
-        errors.push(`Not enough ${type.name} balance for ${y}: requesting ${d} day(s), ${bal.remaining} remaining (incl. pending).`);
+      const back = own[y] || 0;
+      if (bal && bal.remaining !== null && d > bal.remaining + back) {
+        errors.push(`Not enough ${type.name} balance for ${y}: requesting ${d} day(s), ${bal.remaining + back} remaining (incl. pending).`);
       } else if (bal && Number(y) === Number(form.start_date.slice(0, 4))) {
-        advance = (await advanceSplit(u, type, form.start_date, d, bal.used + bal.pending)).advance;
+        advance = (await advanceSplit(u, type, form.start_date, d, bal.used + bal.pending - back)).advance;
       }
     }
   }
-  if (errors.length) {
-    return res.status(400).render('leaves/new', { title: 'Apply for leave', types: await q.all('SELECT * FROM leave_types WHERE active=1 ORDER BY sort, id'), errors, form, balances: await withEarned(u, await balances(u, Number(todayKL().slice(0, 4)))) });
+  if (errors.length) return renderForm(res, u, errors, form, existing);
+  let id;
+  if (existing) {
+    const r = await q.run(`UPDATE leaves SET leave_type_id=?, start_date=?, end_date=?, half_day=?, days=?, reason=?, advance_days=?,
+        editing=0, editing_since=NULL, edit_count=edit_count+1, resubmitted_at=datetime('now') WHERE id=? AND status='pending' AND editing=1`,
+    type.id, form.start_date, form.end_date, form.half_day, days, form.reason, advance, existing.id);
+    if (!r.changes) { flash(req, 'error', 'This request is no longer being edited.'); return res.redirect(`/leaves/${existing.id}`); }
+    id = existing.id;
+    if (doc) {
+      await q.run(`INSERT INTO leave_attachments (leave_id, filename, mime, size, data) VALUES (?,?,?,?,?)
+        ON CONFLICT(leave_id) DO UPDATE SET filename=excluded.filename, mime=excluded.mime, size=excluded.size, data=excluded.data, uploaded_at=datetime('now')`,
+      id, docName(req.file.originalname, doc.ext), doc.mime, req.file.size, req.file.buffer);
+    }
+  } else {
+    const r = await q.run('INSERT INTO leaves (user_id, leave_type_id, start_date, end_date, half_day, days, reason, advance_days) VALUES (?,?,?,?,?,?,?,?)',
+      u.id, type.id, form.start_date, form.end_date, form.half_day, days, form.reason, advance);
+    id = Number(r.lastInsertRowid);
+    if (doc) await q.run('INSERT INTO leave_attachments (leave_id, filename, mime, size, data) VALUES (?,?,?,?,?)', id, docName(req.file.originalname, doc.ext), doc.mime, req.file.size, req.file.buffer);
   }
-  const r = await q.run('INSERT INTO leaves (user_id, leave_type_id, start_date, end_date, half_day, days, reason, advance_days) VALUES (?,?,?,?,?,?,?,?)',
-    u.id, type.id, form.start_date, form.end_date, form.half_day, days, form.reason, advance);
-  const id = Number(r.lastInsertRowid);
-  if (doc) await q.run('INSERT INTO leave_attachments (leave_id, filename, mime, size, data) VALUES (?,?,?,?,?)', id, docName(req.file.originalname, doc.ext), doc.mime, req.file.size, req.file.buffer);
-  await audit(req, 'leave.create', `#${id} ${type.name} ${form.start_date}..${form.end_date} (${days}d${advance ? `, ${advance} advance` : ''})`);
+  await audit(req, existing ? 'leave.resubmit' : 'leave.create', `#${id} ${type.name} ${form.start_date}..${form.end_date} (${days}d${advance ? `, ${advance} advance` : ''})`);
   const daysText = advance ? `${days} (${days - advance} earned + ${advance} advance)` : String(days);
   const when = form.start_date === form.end_date ? fmtDate(form.start_date) + (form.half_day ? ` (${form.half_day})` : '') : `${fmtDate(form.start_date)} – ${fmtDate(form.end_date)}`;
+  const hasDoc = doc || (existing && existing.doc_name);
   await notifyApprovers({
     applicantId: u.id, kind: 'leave',
-    title: `${u.name} applied for ${type.name}`, body: `${when} · ${daysText} day(s)`, link: `/leaves/${id}`,
-    subject: `[Naya HR] Leave request from ${u.name}`,
-    email: { heading: 'New leave request', intro: `${u.name} has applied for leave and is waiting for your approval.`, rows: [['Staff', u.name], ['Type', type.name], ['Dates', when], ['Working days', daysText], ...(advance ? [['Advance leave', `${advance} day(s) not yet earned. Deducted from final salary if the staff member leaves before earning them.`]] : []), ['Reason', form.reason || '—'], ['Document', doc ? 'Attached (open in Naya HR)' : '—']] },
+    title: existing ? `${u.name} updated their ${type.name} request` : `${u.name} applied for ${type.name}`, body: `${when} · ${daysText} day(s)`, link: `/leaves/${id}`,
+    subject: existing ? `[Naya HR] Leave request updated by ${u.name}` : `[Naya HR] Leave request from ${u.name}`,
+    email: { heading: existing ? 'Leave request updated' : 'New leave request', intro: existing ? `${u.name} has edited their leave request and submitted it again. It is waiting for your approval.` : `${u.name} has applied for leave and is waiting for your approval.`, rows: [['Staff', u.name], ['Type', type.name], ['Dates', when], ['Working days', daysText], ...(advance ? [['Advance leave', `${advance} day(s) not yet earned. Deducted from final salary if the staff member leaves before earning them.`]] : []), ['Reason', form.reason || '—'], ['Document', hasDoc ? 'Attached (open in Naya HR)' : '—']] },
   });
-  flash(req, 'success', advance ? `Leave request submitted. ${advance} of the ${days} day(s) are advance leave (not yet earned). If you leave the company before earning them, they will be deducted from your final salary. You will be notified once it is reviewed.` : 'Leave request submitted. You will be notified once it is reviewed.');
+  const done = existing ? 'Changes saved and submitted again.' : 'Leave request submitted.';
+  flash(req, 'success', advance ? `${done} ${advance} of the ${days} day(s) are advance leave (not yet earned). If you leave the company before earning them, they will be deducted from your final salary. You will be notified once it is reviewed.` : `${done} You will be notified once it is reviewed.`);
   res.redirect(`/leaves/${id}`);
-});
+}
+
+router.post('/', upload.single('document'), csrfCheck, (req, res) => submitLeave(req, res, null));
 
 async function loadLeave(req, res, next) {
   if (!/^\d+$/.test(req.params.id)) return next('route');
@@ -179,10 +206,42 @@ router.post('/:id/document', loadLeave, upload.single('document'), csrfCheck, as
   res.redirect(`/leaves/${l.id}`);
 });
 
+// ---- Draft editing: the applicant pulls a pending request back, approvers are locked out until it is resubmitted.
+const ownPending = (req, l) => l.user_id === req.user.id && l.status === 'pending';
+router.post('/:id/draft', loadLeave, async (req, res) => {
+  const l = req.leave;
+  if (!ownPending(req, l)) { flash(req, 'error', 'Only your own pending requests can be edited.'); return res.redirect(`/leaves/${l.id}`); }
+  if (!l.editing) {
+    await q.run("UPDATE leaves SET editing=1, editing_since=datetime('now') WHERE id=? AND status='pending'", l.id);
+    await audit(req, 'leave.draft', `#${l.id}`);
+  }
+  res.redirect(`/leaves/${l.id}/edit`);
+});
+router.get('/:id/edit', loadLeave, async (req, res) => {
+  const l = req.leave;
+  if (!ownPending(req, l) || !l.editing) { flash(req, 'error', 'Click "Edit request" on a pending request first.'); return res.redirect(`/leaves/${l.id}`); }
+  renderForm(res, req.user, [], { leave_type_id: l.leave_type_id, start_date: l.start_date, end_date: l.end_date, half_day: l.half_day, reason: l.reason }, l);
+});
+router.post('/:id/edit', loadLeave, upload.single('document'), csrfCheck, (req, res) => {
+  const l = req.leave;
+  if (!ownPending(req, l) || !l.editing) { flash(req, 'error', 'This request is not being edited.'); return res.redirect(`/leaves/${l.id}`); }
+  return submitLeave(req, res, l);
+});
+// Leave draft without changes: unlock it as it was.
+router.post('/:id/unlock', loadLeave, async (req, res) => {
+  const l = req.leave;
+  if (ownPending(req, l) && l.editing) {
+    await q.run('UPDATE leaves SET editing=0, editing_since=NULL WHERE id=?', l.id);
+    await audit(req, 'leave.unlock', `#${l.id}`);
+    flash(req, 'success', 'No changes made. Your request is back with your approver.');
+  }
+  res.redirect(`/leaves/${l.id}`);
+});
+
 router.post('/:id/cancel', loadLeave, async (req, res) => {
   const l = req.leave;
   if (l.user_id !== req.user.id || l.status !== 'pending') { flash(req, 'error', 'Only your own pending requests can be cancelled.'); return res.redirect(`/leaves/${l.id}`); }
-  await q.run("UPDATE leaves SET status='cancelled' WHERE id=?", l.id);
+  await q.run("UPDATE leaves SET status='cancelled', editing=0, editing_since=NULL WHERE id=?", l.id);
   await audit(req, 'leave.cancel', `#${l.id}`);
   flash(req, 'success', 'Leave request cancelled.');
   res.redirect('/leaves');
@@ -192,9 +251,11 @@ function decide(status) {
   return async (req, res) => {
     const l = req.leave;
     if (l.status !== 'pending') { flash(req, 'error', 'This request has already been processed.'); return res.redirect(`/leaves/${l.id}`); }
+    if (l.editing) { flash(req, 'error', `${l.user_name} is editing this request right now. You can review it once it is submitted again.`); return res.redirect(`/leaves/${l.id}`); }
     const note = String(req.body.note || '').trim().slice(0, 500);
     if (status === 'rejected' && !note) { flash(req, 'error', 'Please give a reason when rejecting.'); return res.redirect(`/leaves/${l.id}`); }
-    await q.run("UPDATE leaves SET status=?, decided_by=?, decided_at=datetime('now'), decision_note=? WHERE id=? AND status='pending'", status, req.user.id, note, l.id);
+    const upd = await q.run("UPDATE leaves SET status=?, decided_by=?, decided_at=datetime('now'), decision_note=? WHERE id=? AND status='pending' AND editing=0", status, req.user.id, note, l.id);
+    if (!upd.changes) { flash(req, 'error', 'This request changed while you were looking at it. Please check it again.'); return res.redirect(`/leaves/${l.id}`); }
     await audit(req, `leave.${status}`, `#${l.id} for ${l.user_email}`);
     const word = status === 'approved' ? 'approved' : 'rejected';
     const when = l.start_date === l.end_date ? fmtDate(l.start_date) : `${fmtDate(l.start_date)} – ${fmtDate(l.end_date)}`;

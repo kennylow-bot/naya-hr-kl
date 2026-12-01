@@ -33,10 +33,10 @@
     <div class="grid g-2">
       <div class="card"><div class="card-head"><h3>Recent leave</h3><a href="/leaves?scope=all&user=<%= s.id %>">All</a></div>
         <% if (!leaves.length) { %><div class="empty small">None yet.</div><% } else { %><ul class="list"><% leaves.slice(0,6).forEach(function(l){ %>
-          <li class="<%= l.status === 'pending' ? 'row-pending' : '' %>"><div class="grow"><a class="t" href="/leaves/<%= l.id %>"><%= l.type_name %></a><div class="s"><%= u.fmtDate(l.start_date) %><%= l.end_date !== l.start_date ? ' – ' + u.fmtDate(l.end_date) : '' %></div></div><%- include('../partials/status', { s: l.status }) %></li><% }) %></ul><% } %></div>
+          <li class="<%= l.status === 'pending' && !l.editing ? 'row-pending' : '' %>"><div class="grow"><a class="t" href="/leaves/<%= l.id %>"><%= l.type_name %></a><div class="s"><%= u.fmtDate(l.start_date) %><%= l.end_date !== l.start_date ? ' – ' + u.fmtDate(l.end_date) : '' %></div></div><%- include('../partials/status', { s: l.editing ? 'draft' : l.status }) %></li><% }) %></ul><% } %></div>
       <div class="card"><div class="card-head"><h3>Recent claims</h3><a href="/claims?scope=all&user=<%= s.id %>">All</a></div>
         <% if (!claims.length) { %><div class="empty small">None yet.</div><% } else { %><ul class="list"><% claims.slice(0,6).forEach(function(c){ %>
-          <li class="<%= c.status === 'pending' ? 'row-pending' : '' %>"><div class="grow"><a class="t" href="/claims/<%= c.id %>"><%= u.money(c.amount_cents) %></a><div class="s"><%= c.type_name %></div></div><%- include('../partials/status', { s: c.status }) %></li><% }) %></ul><% } %></div>
+          <li class="<%= c.status === 'pending' && !c.editing ? 'row-pending' : '' %>"><div class="grow"><a class="t" href="/claims/<%= c.id %>"><%= u.money(c.amount_cents) %></a><div class="s"><%= c.type_name %></div></div><%- include('../partials/status', { s: c.editing ? 'draft' : c.status }) %></li><% }) %></ul><% } %></div>
     </div>
   </div>
   <div class="grid" style="align-content:start">

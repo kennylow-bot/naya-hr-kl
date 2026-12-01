@@ -27,9 +27,9 @@ router.get('/', async (req, res) => {
   };
   if (can(u, 'viewAll')) {
     data.stats = {
-      pendingLeaves: (await q.get("SELECT COUNT(*) c FROM leaves WHERE status='pending'")).c,
-      pendingClaims: (await q.get("SELECT COUNT(*) c FROM claims WHERE status='pending'")).c,
-      pendingClaimAmt: (await q.get("SELECT COALESCE(SUM(amount_cents),0) s FROM claims WHERE status='pending'")).s,
+      pendingLeaves: (await q.get("SELECT COUNT(*) c FROM leaves WHERE status='pending' AND editing=0")).c,
+      pendingClaims: (await q.get("SELECT COUNT(*) c FROM claims WHERE status='pending' AND editing=0")).c,
+      pendingClaimAmt: (await q.get("SELECT COALESCE(SUM(amount_cents),0) s FROM claims WHERE status='pending' AND editing=0")).s,
       staff: (await q.get('SELECT COUNT(*) c FROM users WHERE is_active=1')).c,
       outToday: (await q.get("SELECT COUNT(DISTINCT user_id) c FROM leaves WHERE status='approved' AND ? BETWEEN start_date AND end_date", today)).c,
     };
@@ -41,11 +41,11 @@ router.get('/', async (req, res) => {
     data.pending = await q.all(`SELECT * FROM (
         SELECT 'leave' kind, l.id, u.name, t.name label, l.start_date d1, l.end_date d2, l.days, NULL amount_cents, l.created_at AS created_at,
           CASE WHEN ? = 1 THEN 1 WHEN u.leave_approver_id = ? AND l.user_id != ? THEN 1 ELSE 0 END can_approve
-        FROM leaves l JOIN users u ON u.id=l.user_id JOIN leave_types t ON t.id=l.leave_type_id WHERE l.status='pending'
+        FROM leaves l JOIN users u ON u.id=l.user_id JOIN leave_types t ON t.id=l.leave_type_id WHERE l.status='pending' AND l.editing=0
       UNION ALL
         SELECT 'claim', c.id, u.name, t.name, c.expense_date, NULL, NULL, c.amount_cents, c.created_at,
           CASE WHEN ? = 1 THEN 1 WHEN u.claim_approver_id = ? AND c.user_id != ? THEN 1 ELSE 0 END
-        FROM claims c JOIN users u ON u.id=c.user_id JOIN claim_types t ON t.id=c.claim_type_id WHERE c.status='pending')
+        FROM claims c JOIN users u ON u.id=c.user_id JOIN claim_types t ON t.id=c.claim_type_id WHERE c.status='pending' AND c.editing=0)
       WHERE ? = 1 OR can_approve = 1
       ORDER BY can_approve DESC, created_at LIMIT 30`, owner, u.id, u.id, owner, u.id, u.id, viewAll);
     data.approverView = true;
