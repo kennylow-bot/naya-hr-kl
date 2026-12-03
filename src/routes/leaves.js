@@ -4,7 +4,8 @@ const multer = require('multer');
 const config = require('../config');
 const { q } = require('../db');
 const { can, canApprove, requirePerm, audit, csrfCheck } = require('../security');
-const { notifyApprovers, notifyUser, inApp } = require('../notify');
+const { notifyApprovers, notifyUser, inApp, notifyEveryone } = require('../notify');
+const { sendLeaveInvite, cancelLeaveInvite } = require('../calendar-invite');
 const { todayKL, isISODate, workingDays, balances, splitByYear, fmtDate, csvCell, klStamp, advanceSplit, annualEarned } = require('../utils');
 
 const router = express.Router();
@@ -264,6 +265,16 @@ function decide(status) {
       subject: `[Naya HR] Leave ${word}: ${when}`,
       email: { heading: `Leave ${word}`, intro: `Hi ${l.user_name}, your leave request has been ${word} by ${req.user.name}.`, rows: [['Type', l.type_name], ['Dates', when], ['Working days', String(l.days)], ['Note', note || '—']] },
     });
+    if (status === 'approved') {
+      const invited = await sendLeaveInvite({ ...l, status }).catch((e) => { console.error('[calendar]', e.message); return []; });
+      await notifyEveryone({
+        skipEmails: invited,
+        link: `/calendar?m=${l.start_date.slice(0, 7)}`, exclude: [l.user_id, req.user.id], // everyone can open the calendar; the request itself is private
+        title: `${l.user_name} is on leave`, body: `${l.type_name} · ${when}${l.half_day ? ` (${l.half_day})` : ''} · ${l.days} day(s)`,
+        subject: `[Naya HR] Leave approved: ${l.user_name} · ${when}`,
+        email: { heading: 'Leave approved', intro: `${l.user_name}'s leave has been approved. Please plan around these dates.`, rows: [['Staff', l.user_name], ['Type', l.type_name], ['Dates', when + (l.half_day ? ` (${l.half_day})` : '')], ['Working days', String(l.days)]] },
+      });
+    }
     if (req.user.role !== 'owner') {
       const owners = await q.all("SELECT id FROM users WHERE role='owner' AND is_active=1");
       await Promise.all(owners.map((o) => inApp(o.id, `${req.user.name} ${word} ${l.user_name}'s ${l.type_name}`, `${when}${note ? ' · ' + note : ''}`, `/leaves/${l.id}`)));
@@ -282,6 +293,7 @@ router.post('/:id/revoke', requirePerm('manage'), loadLeave, async (req, res) =>
   const note = String(req.body.note || '').trim().slice(0, 500) || 'Revoked by system owner';
   await q.run("UPDATE leaves SET status='cancelled', decided_by=?, decided_at=datetime('now'), decision_note=? WHERE id=?", req.user.id, note, l.id);
   await audit(req, 'leave.revoke', `#${l.id}`);
+  await cancelLeaveInvite(l).catch((e) => console.error('[calendar]', e.message));
   await notifyUser({ id: l.user_id, email: l.user_email }, {
     title: `Your approved ${l.type_name} was cancelled`, body: note, link: `/leaves/${l.id}`, subject: '[Naya HR] Approved leave cancelled',
     email: { heading: 'Leave cancelled', intro: `Hi ${l.user_name}, your approved leave has been cancelled by ${req.user.name}.`, rows: [['Type', l.type_name], ['Dates', `${fmtDate(l.start_date)} – ${fmtDate(l.end_date)}`], ['Note', note]] },
@@ -291,6 +303,7 @@ router.post('/:id/revoke', requirePerm('manage'), loadLeave, async (req, res) =>
 });
 
 router.post('/:id/delete', requirePerm('manage'), loadLeave, async (req, res) => {
+  if (req.leave.status === 'approved') await cancelLeaveInvite(req.leave).catch((e) => console.error('[calendar]', e.message));
   await q.batch([['DELETE FROM leave_attachments WHERE leave_id=?', req.leave.id], ['DELETE FROM leaves WHERE id=?', req.leave.id]]);
   await audit(req, 'leave.delete', `#${req.leave.id} of ${req.leave.user_email}`);
   flash(req, 'success', 'Leave record deleted.');

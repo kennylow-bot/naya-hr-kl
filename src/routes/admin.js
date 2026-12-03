@@ -6,6 +6,7 @@ const { q } = require('../db');
 const { requirePerm, audit } = require('../security');
 const { randomPassword } = require('../seed');
 const { sendEmail, inApp, smtpOn } = require('../notify');
+const { calendarSettings, setSetting, fromAddress } = require('../calendar-invite');
 const { todayKL, isISODate, balances, entitlement, serviceYears, usageInYear } = require('../utils');
 
 const router = express.Router();
@@ -267,7 +268,20 @@ router.post('/holidays/:id/delete', manage, async (req, res) => {
 
 /* ------------------------------ Settings ------------------------------ */
 router.get('/settings', view, async (req, res) => {
-  res.render('admin/settings', { title: 'Settings', leaveTypes: await q.all('SELECT * FROM leave_types ORDER BY sort, id'), claimTypes: await q.all('SELECT * FROM claim_types ORDER BY sort, id'), smtpOn, config });
+  const cal = await calendarSettings();
+  const calUsers = await q.all("SELECT id, name, email, role, cal_guest FROM users WHERE is_active=1 ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'super_admin' THEN 1 ELSE 2 END, name");
+  res.render('admin/settings', { title: 'Settings', leaveTypes: await q.all('SELECT * FROM leave_types ORDER BY sort, id'), claimTypes: await q.all('SELECT * FROM claim_types ORDER BY sort, id'), smtpOn, config, cal, calUsers, calFrom: fromAddress() });
+});
+// Calendar invites for approved leave: on/off and the guest list.
+router.post('/settings/calendar', manage, async (req, res) => {
+  const ids = new Set([].concat(req.body.guest || []).map(Number));
+  const users = await q.all('SELECT id FROM users');
+  await q.batch(users.map((u) => ['UPDATE users SET cal_guest=? WHERE id=?', ids.has(u.id) ? 1 : 0, u.id]));
+  await setSetting('cal_invites', req.body.enabled ? '1' : '0');
+  await setSetting('cal_include_applicant', req.body.include_applicant ? '1' : '0');
+  await audit(req, 'settings.calendar', `${req.body.enabled ? 'on' : 'off'} · ${ids.size} guest(s)`);
+  flash(req, 'success', req.body.enabled ? `Calendar invites are on for ${ids.size} guest(s).` : 'Calendar invites are off.');
+  res.redirect('/admin/settings#calendar');
 });
 router.post('/settings/leave-types', manage, async (req, res) => {
   const ids = (await q.all('SELECT id FROM leave_types')).map((r) => r.id);

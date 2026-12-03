@@ -546,3 +546,9 @@ a.stat.link:hover { text-decoration: none; border-color: #cbd6e4; transform: tra
 .edit-files li a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .edit-files li label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); flex: none; cursor: pointer; }
 .edit-files li.removing a { text-decoration: line-through; opacity: .55; }
+
+/* Calendar invite guests */
+.guest-list { list-style: none; margin: 0; padding: 0; max-height: 280px; border: 1px solid var(--line); border-radius: 12px; }
+.guest-list li + li { border-top: 1px solid var(--line); }
+.guest-list .check { display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin: 0; min-width: 0; }
+.guest-list .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

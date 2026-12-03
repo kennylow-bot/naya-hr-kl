@@ -250,6 +250,12 @@
   // Editing a claim: strike through receipts ticked for removal
   $$('[data-remove-file]').forEach((c) => c.addEventListener('change', () => c.closest('li').classList.toggle('removing', c.checked)));
 
+  // Calendar invite guests: tick / untick all, live count
+  const guestBoxes = $$('.guest-list input[name=guest]'); const guestCount = $('[data-guest-count]');
+  const countGuests = () => { if (guestCount) guestCount.textContent = guestBoxes.filter((b) => b.checked).length; };
+  guestBoxes.forEach((b) => b.addEventListener('change', countGuests));
+  $$('[data-guests]').forEach((btn) => btn.addEventListener('click', () => { guestBoxes.forEach((b) => { b.checked = btn.dataset.guests === 'all'; }); countGuests(); }));
+
   // Announcement form: show the person picker only for "One person", and preview the image
   const annForm = $('#ann-form');
   if (annForm) {

@@ -37,6 +37,27 @@
       </form></div>
   </div>
   <div class="grid" style="align-content:start">
+    <div class="card" id="calendar"><div class="card-head"><h2>Calendar invites</h2><span class="pill <%= cal.enabled ? 'approved' : 'cancelled' %>"><%= cal.enabled ? 'On' : 'Off' %></span></div>
+      <form class="card-pad form" method="post" action="/admin/settings/calendar" data-confirm="Save the calendar invite settings?" data-confirm-ok="Save">
+        <%- include('../partials/csrf') %>
+        <p class="small muted" style="margin:0">When leave is approved, <b><%= calFrom %></b> sends a calendar invite to the guests ticked below. It appears in their <b>Google Calendar</b> or <b>Outlook</b> as an all-day event marked “Free” (half days: 9am–1pm or 2pm–6pm). If the leave is later revoked or deleted, the event is removed.</p>
+        <label class="check"><input type="checkbox" name="enabled" value="1" <%= cal.enabled ? 'checked' : '' %> <%= user.role === 'owner' ? '' : 'disabled' %>> Send calendar invites for approved leave</label>
+        <label class="check"><input type="checkbox" name="include_applicant" value="1" <%= cal.includeApplicant ? 'checked' : '' %> <%= user.role === 'owner' ? '' : 'disabled' %>> Also invite the person who is on leave</label>
+        <div class="field"><label>Guests <span class="small muted">(<span data-guest-count><%= calUsers.filter(function(u){ return u.cal_guest; }).length %></span> of <%= calUsers.length %>)</span></label>
+          <% if (user.role === 'owner') { %><div class="actions" style="margin-bottom:6px"><button class="btn sm ghost" type="button" data-guests="all">Tick all</button><button class="btn sm ghost" type="button" data-guests="none">Untick all</button></div><% } %>
+          <ul class="guest-list scroll-y">
+            <% calUsers.forEach(function(g){ %>
+            <li><label class="check"><input type="checkbox" name="guest" value="<%= g.id %>" <%= g.cal_guest ? 'checked' : '' %> <%= user.role === 'owner' ? '' : 'disabled' %>>
+              <span class="grow"><b><%= g.name %></b> <span class="small muted"><%= g.email %></span></span>
+              <% if (g.role !== 'staff') { %><span class="tiny faint"><%= g.role === 'owner' ? 'Owner' : 'Super admin' %></span><% } %></label></li>
+            <% }) %>
+          </ul>
+          <div class="hint">New staff are ticked automatically. Guests who get the invite don’t also get the separate “Leave approved” email (they still see it in Notifications).</div>
+        </div>
+        <% if (!smtpOn) { %><div class="alert warn"><%- include('../partials/icon', { n: 'alert' }) %><span>Email isn’t set up, so invites can’t be sent.</span></div><% } %>
+        <% if (user.role === 'owner') { %><div class="actions"><button class="btn primary" type="submit">Save</button></div><% } %>
+      </form>
+    </div>
     <div class="card card-pad"><h3>System status</h3>
       <dl class="dl mt">
         <dt>Email (SMTP)</dt><dd><%= smtpOn ? 'Connected · ' + config.smtp.host : 'Not configured' %></dd>

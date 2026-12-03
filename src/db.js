@@ -240,6 +240,10 @@ function init() {
       // First-year Annual Leave taken before it was earned (advance leave).
       await addColumn('leaves', 'advance_days', 'REAL NOT NULL DEFAULT 0');
       // Draft editing: the applicant pulls a pending request back to fix it; approvers are locked out until it is resubmitted.
+      // Calendar invites for approved leave: who is a guest, and who was invited (for cancellations).
+      await addColumn('users', 'cal_guest', 'INTEGER NOT NULL DEFAULT 1');
+      await addColumn('leaves', 'cal_guests', 'TEXT');
+      await addColumn('leaves', 'cal_seq', 'INTEGER NOT NULL DEFAULT 0');
       for (const t of ['leaves', 'claims']) {
         await addColumn(t, 'editing', 'INTEGER NOT NULL DEFAULT 0');
         await addColumn(t, 'edit_count', 'INTEGER NOT NULL DEFAULT 0');

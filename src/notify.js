@@ -44,9 +44,27 @@ async function sendEmail(to, subject, opts) {
     return;
   }
   try {
-    await transport.sendMail({ from: config.smtp.from, to, subject, html, text, attachments: opts.attachments || [] });
+    await transport.sendMail({ from: config.smtp.from, to, bcc: opts.bcc, subject, html, text, attachments: opts.attachments || [] });
   } catch (e) {
     console.error(`[mail] failed to send to ${to}:`, e.message);
+  }
+}
+
+// Low-level send used for calendar invites. Returns true when handed to the mail server (or logged in dev).
+async function sendRaw({ to, subject, text, icalEvent }) {
+  const list = [].concat(to);
+  if (!transport) {
+    if (config.isVercel) { console.log(`[mail] SMTP not configured, calendar invite not sent -> ${list.length} guest(s): ${subject}`); return false; }
+    try { fs.mkdirSync(path.dirname(outbox), { recursive: true }); fs.appendFileSync(outbox, `\n--- ${new Date().toISOString()} ---\nTo: ${list.join(', ')}\nSubject: ${subject}\n${text}\n[calendar ${icalEvent.method}]\n${icalEvent.content}\n`); } catch (e) { /* read-only disk */ }
+    console.log(`[mail:dev] calendar invite logged to data/outbox.log -> ${list.length} guest(s): ${subject}`);
+    return true;
+  }
+  try {
+    await transport.sendMail({ from: config.smtp.from, to: list, subject, text, icalEvent });
+    return true;
+  } catch (e) {
+    console.error(`[mail] calendar invite failed (${subject}):`, e.message);
+    return false;
   }
 }
 
@@ -81,4 +99,21 @@ async function notifyUser(user, { title, body, link, subject, email }) {
   await Promise.allSettled([inApp(user.id, title, body, link), sendEmail(user.email, subject, { ...email, cta: 'Open Naya HR', ctaUrl: config.appUrl + link })]);
 }
 
-module.exports = { sendEmail, inApp, notifyApprovers, notifyUser, smtpOn };
+// Approved leave (anyone's, owner included) is announced to every active user by email + in-app,
+// except the person on leave (they get their own approval message) and the person who approved it.
+// One email with everyone in Bcc (not one email each), to stay under Microsoft 365's 30-messages-per-minute limit.
+// People who already received a calendar invite for this leave (skipEmails) get the in-app note only.
+async function notifyEveryone({ title, body, subject, email, link, exclude = [], skipEmails = [] }) {
+  const users = (await q.all('SELECT id, email FROM users WHERE is_active=1')).filter((u) => !exclude.includes(u.id));
+  const skip = new Set(skipEmails.map((e) => e.toLowerCase()));
+  const jobs = users.map((u) => inApp(u.id, title, body, link));
+  const bcc = users.map((u) => u.email).filter((e) => !skip.has(e.toLowerCase()));
+  if (bcc.length) {
+    const from = (/<([^>]+)>/.exec(config.smtp.from) || [null, config.smtp.from])[1];
+    jobs.push(transport ? sendEmail(from, subject, { ...email, bcc, cta: 'Open the leave calendar', ctaUrl: config.appUrl + link })
+      : Promise.all(bcc.map((e) => sendEmail(e, subject, { ...email, cta: 'Open the leave calendar', ctaUrl: config.appUrl + link })))); // dev log: one entry per person
+  }
+  await Promise.allSettled(jobs);
+}
+
+module.exports = { sendEmail, inApp, notifyApprovers, notifyUser, notifyEveryone, sendRaw, smtpOn };
